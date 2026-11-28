@@ -76,6 +76,8 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen>
       MaterialPageRoute(
         builder: (_) => LiveNavigationScreen(
           destination: destination,
+          // Display only: the name shown at the top of the screen.
+          destinationName: favorite.label,
         ),
       ),
     );

@@ -311,7 +311,11 @@ class _DestinationSearchScreenState
     );
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => LiveNavigationScreen(destination: latLon),
+        builder: (_) => LiveNavigationScreen(
+          destination: latLon,
+          // Display only: the name shown at the top of the screen.
+          destinationName: destination.name,
+        ),
       ),
     );
   }

@@ -832,6 +832,8 @@ class _UniversityLocationsScreenState
         builder: (_) => LiveNavigationScreen(
           destination: destination,
           campusNavigation: true,
+          // Display only: the name shown at the top of the screen.
+          destinationName: context.isArabic ? item.nameAr : item.name,
         ),
       ),
     );
