@@ -321,6 +321,10 @@ class _DestinationSearchScreenState
     final state = ref.watch(destinationSearchProvider);
     final showDiscover =
         !state.isLoading && state.query.isEmpty && state.results.isEmpty;
+    // Uni-screen destinations matching the submitted search (Search button,
+    // keyboard search key, or voice), like the regular results — not the
+    // text while it is still being typed.
+    final campusMatches = searchUniversityItems(state.query);
 
     return Scaffold(
       backgroundColor: _AppTheme.background,
@@ -388,10 +392,23 @@ class _DestinationSearchScreenState
                         ),
                       ),
                     ),
+                  if (campusMatches.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    _SectionTitle(
+                      context.tr('University destinations', 'وجهات الجامعة'),
+                    ),
+                    const SizedBox(height: 8),
+                    for (final item in campusMatches) ...[
+                      _buildCampusResultTile(item),
+                      const SizedBox(height: 8),
+                    ],
+                    const SizedBox(height: 8),
+                  ],
                   if (!state.isLoading &&
                       state.errorMessage == null &&
                       state.results.isEmpty &&
-                      state.query.isNotEmpty)
+                      state.query.isNotEmpty &&
+                      campusMatches.isEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 16),
                       child: Text(
@@ -527,6 +544,63 @@ class _DestinationSearchScreenState
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  /// A Uni-screen destination. Tapping runs the Uni screen's own selection
+  /// logic, so behaviour is identical to tapping its card there.
+  Widget _buildCampusResultTile(UniversityItem item) {
+    final label = context.isArabic ? item.nameAr : item.name;
+    return AppCard(
+      padding: EdgeInsets.zero,
+      child: Semantics(
+        button: true,
+        label: label,
+        hint: context.tr(
+          'Double tap to select this location.',
+          'انقر مرتين لاختيار هذا الموقع.',
+        ),
+        excludeSemantics: true,
+        child: ListTile(
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          dense: true,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+          leading: Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: _AppTheme.accent.withOpacity(0.12),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              universityItemIcon(item),
+              color: _AppTheme.accent,
+              size: 17,
+            ),
+          ),
+          title: Text(
+            label,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: _AppTheme.textPrimary,
+              fontWeight: FontWeight.w600,
+              fontSize: 14,
+            ),
+          ),
+          subtitle: Text(
+            context.tr('Arab American University', 'الجامعة العربية الأمريكية'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: _AppTheme.textSecondary,
+              fontSize: 12,
+            ),
+          ),
+          onTap: () => selectUniversityItem(context, item),
         ),
       ),
     );
