@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/enums/belt_connection_state.dart';
+import '../../core/navigation/walking_estimate.dart';
 import '../../models/lat_lon.dart';
 import '../../models/navigation_direction.dart';
 import '../../services/navigation/navigation_service.dart';
@@ -23,6 +24,7 @@ class LiveNavigationScreen extends ConsumerStatefulWidget {
     required this.destination,
     this.campusNavigation = false,
     this.destinationCandidates,
+    this.destinationName,
   });
 
   final LatLon destination;
@@ -34,9 +36,26 @@ class LiveNavigationScreen extends ConsumerStatefulWidget {
   /// reachable entrance with the shortest pedestrian route.
   final List<LatLon>? destinationCandidates;
 
+  /// Name shown at the top of the screen. Display only; it is not passed to
+  /// the navigation service.
+  final String? destinationName;
+
   @override
   ConsumerState<LiveNavigationScreen> createState() =>
       _LiveNavigationScreenState();
+}
+
+// Screen palette, derived from the app's cream/brown brand colors. Text uses
+// the darkest shades for strong contrast on the light surfaces.
+abstract final class _NavColors {
+  static const background = AppColors.cream;
+  static final surface = AppColors.brown.shade50;
+  static final outline = AppColors.brown.shade100;
+  static final textStrong = AppColors.brown.shade900;
+  static final textBody = AppColors.brown.shade800;
+  static final textMuted = AppColors.brown.shade700;
+  static final accent = AppColors.brown.shade700;
+  static final warning = AppColors.brown.shade900;
 }
 
 class _LiveNavigationScreenState
@@ -213,19 +232,19 @@ class _LiveNavigationScreenState
         return context.tr('Ready', 'جاهز');
 
       case NavigationState.starting:
-        return context.tr('Preparing route...', 'جارٍ تجهيز المسار...');
+        return context.tr('Preparing route…', 'جارٍ تجهيز المسار…');
 
       case NavigationState.navigating:
-        return context.tr('Navigation active', 'الملاحة نشطة');
+        return context.tr('Navigating', 'الملاحة جارية');
 
       case NavigationState.gpsUnavailable:
-        return context.tr('GPS unavailable', 'إشارة GPS غير متاحة');
+        return context.tr('GPS signal unavailable', 'إشارة GPS غير متاحة');
 
       case NavigationState.routeUnavailable:
         return context.tr('Route unavailable', 'المسار غير متاح');
 
       case NavigationState.recovering:
-        return context.tr('Recovering...', 'جارٍ استعادة المسار...');
+        return context.tr('Finding your route again…', 'جارٍ استعادة المسار…');
 
       case NavigationState.arrived:
         return context.tr('You have arrived', 'لقد وصلت');
@@ -237,11 +256,64 @@ class _LiveNavigationScreenState
 
   String _formatDistance(double? distance) => context.formatDistance(distance);
 
+  // ===========================================================================
+  // DISPLAY HELPERS (text only; no effect on navigation)
+  // ===========================================================================
+
+  String get _destinationLabel {
+    final name = widget.destinationName?.trim();
+    if (name != null && name.isNotEmpty) return name;
+    return context.tr('Selected destination', 'الوجهة المحددة');
+  }
+
+  /// Remaining distance along the route; before the first progress update
+  /// the full route length is the best available value.
+  double? get _remainingMeters =>
+      _snapshot.remainingMeters ?? _snapshot.route?.distanceMeters;
+
+  String _approxDistanceText() {
+    final meters = approximateDistanceMeters(_remainingMeters);
+    if (meters == null) return '--';
+    return '≈ ${_formatDistance(meters)}';
+  }
+
+  String _walkingTimeText({bool spoken = false}) {
+    final minutes = estimatedWalkingMinutes(_remainingMeters);
+    if (minutes == null) return '--';
+    if (minutes == 0) return context.tr('Now', 'الآن');
+
+    final hours = minutes ~/ 60;
+    final rest = minutes % 60;
+    if (hours > 0) {
+      final h = context.tr('$hours h', '$hours س');
+      return rest == 0
+          ? '≈ $h'
+          : '≈ $h ${context.tr('$rest min', '$rest د')}';
+    }
+    if (spoken || context.isArabic) {
+      return '≈ ${_minutesWords(minutes)}';
+    }
+    return '≈ $minutes min';
+  }
+
+  /// "5 minutes" / "٥ دقائق" style wording with Arabic plural forms.
+  String _minutesWords(int minutes) {
+    if (!context.isArabic) {
+      return minutes == 1 ? '1 minute' : '$minutes minutes';
+    }
+    if (minutes == 1) return 'دقيقة واحدة';
+    if (minutes == 2) return 'دقيقتان';
+    if (minutes <= 10) return '$minutes دقائق';
+    return '$minutes دقيقة';
+  }
+
+  // ===========================================================================
+  // BUILD
+  // ===========================================================================
+
   @override
   Widget build(BuildContext context) {
     ref.watch(beltNavigationBridgeProvider);
-
-    
 
     final direction = _snapshot.direction;
 
@@ -268,69 +340,66 @@ class _LiveNavigationScreenState
         }
       },
       child: Scaffold(
-        backgroundColor: AppColors.cream,
+        backgroundColor: _NavColors.background,
         appBar: AppBar(
           elevation: 0,
-          backgroundColor: AppColors.cream,
-          foregroundColor: AppColors.brown,
+          scrolledUnderElevation: 0,
+          backgroundColor: _NavColors.background,
+          foregroundColor: _NavColors.textStrong,
           // Shared page title; it wraps instead of overflowing on narrow
           // screens or with large accessibility text sizes.
           titleSpacing: pageTitleSpacing(context),
           title: AppBarPageTitle(
-            title: context.tr('Live Navigation', 'الملاحة المباشرة'),
+            title: context.tr('Navigation', 'الملاحة'),
             help: const PageHelpButton(
-                title: 'Live Navigation',
-                titleAr: 'الملاحة المباشرة',
-                description:
-                'A status card appears near the top. The main guidance is centered in the middle of the screen, with a large direction arrow and instruction text. A full-width action button sits at the bottom.',
-                descriptionAr:
-                'تظهر بطاقة الحالة قرب أعلى الشاشة. وتظهر الإرشادات الرئيسية في منتصف الشاشة، مع سهم اتجاه كبير ونص يوضح الاتجاه. يوجد زر إجراء بعرض الشاشة في الأسفل.',
-                tips: [
-                  'At the top, read the status card to check whether navigation is starting, active, or complete. The main direction arrow and instruction appear in the center; the distance/heading information may appear around the instruction.',
-                  'Follow the large arrow and direction text in the center, and use the belt’s vibration cues if the belt is connected. If a status/error message appears instead, resolve the stated issue before relying on guidance.',
-                  'At the bottom, tap STOP NAVIGATION to stop before arrival. When the arrival state is shown, the bottom button changes to DONE; tap DONE to finish and leave the navigation screen.',
-                ],
+              title: 'Navigation',
+              titleAr: 'الملاحة',
+              description:
+                  'From top to bottom: a trip card with the navigation status, your destination, the approximate distance left and the estimated walking time; a belt status bar; the large direction arrow with its instruction in the middle; and a full-width button at the bottom.',
+              descriptionAr:
+                  'من الأعلى إلى الأسفل: بطاقة الرحلة وفيها حالة الملاحة والوجهة والمسافة المتبقية التقريبية ووقت المشي المتوقع، ثم شريط حالة الحزام، ثم سهم الاتجاه الكبير مع التعليمات في المنتصف، وزر بعرض الشاشة في الأسفل.',
+              tips: [
+                'At the top, the trip card reads your destination, about how far is left, and about how long it takes to walk. The walking time assumes a calm pace of about 0.9 m/s, typical for walking with a white cane, so it is an estimate.',
+                'Below it, the belt bar tells you whether belt vibration guidance is available.',
+                'In the middle, follow the large arrow and the instruction under it. If you leave the route, a warning appears in the trip card.',
+                'At the bottom, tap Stop navigation to stop before arrival. When you arrive, the button changes to Done; tap it to finish.',
+              ],
               tipsAr: [
-                  'في أعلى الشاشة، اقرأ بطاقة الحالة لمعرفة ما إذا كانت الملاحة تبدأ أو نشطة أو مكتملة. يظهر سهم الاتجاه الكبير ونص الإرشاد في المنتصف، وقد تظهر معلومات المسافة أو الاتجاه حول النص.',
-                  'اتبع السهم الكبير ونص الاتجاه في منتصف الشاشة، واستخدم اهتزازات الحزام إذا كان متصلًا. إذا ظهرت رسالة حالة أو خطأ بدلًا من الإرشادات، عالج المشكلة المذكورة قبل الاعتماد على الملاحة.',
-                  'في أسفل الشاشة، اضغط «إيقاف الملاحة» لإيقافها قبل الوصول. عند ظهور حالة الوصول يتغير الزر السفلي إلى «تم»؛ اضغط «تم» لإنهاء الملاحة ومغادرة الشاشة.',
-                ],
-                color: AppColors.brown,
-              ),
+                'في الأعلى، تعرض بطاقة الرحلة الوجهة والمسافة المتبقية تقريبًا ووقت المشي المتوقع. يُحسب وقت المشي على أساس سرعة هادئة تقارب 0.9 م/ث، وهي سرعة معتادة عند المشي بالعصا البيضاء، لذلك فهو تقديري.',
+                'أسفلها، يوضح شريط الحزام ما إذا كان الإرشاد بالاهتزاز متاحًا.',
+                'في المنتصف، اتبع السهم الكبير والتعليمات أسفله. إذا خرجت عن المسار يظهر تنبيه في بطاقة الرحلة.',
+                'في الأسفل، اضغط «إيقاف الملاحة» للتوقف قبل الوصول. عند الوصول يتغير الزر إلى «تم»؛ اضغطه للإنهاء.',
+              ],
+              color: AppColors.brown,
+            ),
           ),
           centerTitle: false,
         ),
         body: SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(
-              20,
-              10,
-              20,
-              20,
+              16,
+              4,
+              16,
+              16,
             ),
             child: Column(
               children: [
-                // Layout fix for the RenderFlex overflow on campus ("Uni")
-                // navigation: the status cards and the guidance used to sit
-                // in a fixed Column whose guidance had a fixed 220px circle.
-                // On shorter screens (and with the extra campus status
-                // lines) that Column overflowed. The guidance now sizes
-                // itself to the space actually left below the cards, and the
-                // area scrolls instead of clipping if a very small screen or
-                // large text still needs more room. The stop button stays
-                // pinned at the bottom.
+                // The cards scroll if a very small screen or large text needs
+                // more room; the guidance sizes itself to the space left
+                // below them, and the action button stays pinned.
                 Expanded(
                   child: CustomScrollView(
                     slivers: [
-                      SliverToBoxAdapter(child: _buildStatusCard()),
-                      const SliverToBoxAdapter(child: SizedBox(height: 10)),
+                      SliverToBoxAdapter(child: _buildTripCard()),
+                      const SliverToBoxAdapter(child: SizedBox(height: 6)),
                       SliverToBoxAdapter(
                         child: _buildBeltConnectionCard(
                           ref.watch(beltConnectionStateProvider).asData?.value ??
                               ref.read(beltConnectionServiceProvider).currentState,
                         ),
                       ),
-                      const SliverToBoxAdapter(child: SizedBox(height: 12)),
+                      const SliverToBoxAdapter(child: SizedBox(height: 4)),
                       SliverLayoutBuilder(
                         builder: (context, constraints) {
                           // Height left for the guidance when scrolled to
@@ -361,7 +430,7 @@ class _LiveNavigationScreenState
                     ],
                   ),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 12),
                 _buildBottomControls(
                   isArrived: isArrived,
                 ),
@@ -373,90 +442,210 @@ class _LiveNavigationScreenState
     );
   }
 
-  Widget _buildBeltConnectionCard(BeltConnectionState state) {
-    late final String title;
-    late final String description;
-    late final Color color;
-    late final IconData icon;
+  // ===========================================================================
+  // TRIP CARD: status, destination, distance left, walking time
+  // ===========================================================================
 
-    switch (state) {
-      case BeltConnectionState.connected:
-        title = context.tr('Belt connected', 'الحزام متصل');
-        description = context.tr(
-          'Belt vibration guidance is available.',
-          'الإرشاد بالاهتزاز عبر الحزام متاح.',
-        );
-        color = AppColors.brown.shade700;
-        icon = Icons.bluetooth_connected;
-        break;
-      case BeltConnectionState.scanning:
-        title = context.tr('Searching for belt', 'جارٍ البحث عن الحزام');
-        description = context.tr(
-          'Keep the ESP32 powered on and nearby.',
-          'أبقِ وحدة ESP32 قيد التشغيل وقريبة منك.',
-        );
-        color = AppColors.brown.shade700;
-        icon = Icons.bluetooth_searching;
-        break;
-      case BeltConnectionState.connecting:
-        title = context.tr('Connecting to belt', 'جارٍ الاتصال بالحزام');
-        description = context.tr(
-          'Establishing the Bluetooth connection.',
-          'جارٍ إنشاء اتصال البلوتوث.',
-        );
-        color = AppColors.brown.shade700;
-        icon = Icons.bluetooth_searching;
-        break;
-      case BeltConnectionState.reconnecting:
-        title = context.tr('Bluetooth connection lost', 'انقطع اتصال البلوتوث');
-        description = context.tr(
-          'Trying to reconnect. Belt vibration is unavailable until it reconnects.',
-          'جارٍ إعادة الاتصال. اهتزاز الحزام غير متاح حتى يعود الاتصال.',
-        );
-        color = AppColors.brown.shade800;
-        icon = Icons.bluetooth_searching;
-        break;
-      case BeltConnectionState.disconnected:
-      case BeltConnectionState.scanFailed:
-        title = context.tr('Belt not connected', 'الحزام غير متصل');
-        description = context.tr(
-          'On-screen navigation may continue, but belt vibration is unavailable.',
-          'يمكن متابعة الملاحة على الشاشة، لكن اهتزاز الحزام غير متاح.',
-        );
-        color = AppColors.brown.shade700;
-        icon = Icons.bluetooth_disabled;
-        break;
-    }
+  Widget _buildTripCard() {
+    final state = _stateText(_snapshot.state);
+    final distance = _approxDistanceText();
+    final time = _walkingTimeText();
+    final offRoute = _snapshot.isOffRoute &&
+        _snapshot.distanceFromRouteMeters != null &&
+        _snapshot.state == NavigationState.navigating;
 
+    // One spoken summary for screen readers instead of many small pieces.
+    final summary = [
+      state,
+      '${context.tr('Destination', 'الوجهة')}: $_destinationLabel',
+      if (_remainingMeters != null) ...[
+        context.tr(
+          'About ${_formatDistance(approximateDistanceMeters(_remainingMeters))} left',
+          'المتبقي حوالي ${_formatDistance(approximateDistanceMeters(_remainingMeters))}',
+        ),
+        context.tr(
+          'About ${_walkingTimeText(spoken: true).replaceFirst('≈ ', '')} walking',
+          'وقت المشي حوالي ${_walkingTimeText(spoken: true).replaceFirst('≈ ', '')}',
+        ),
+      ],
+      if (offRoute) _offRouteText(),
+    ].join('. ');
+
+    return Semantics(
+      container: true,
+      label: summary,
+      excludeSemantics: true,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+        decoration: BoxDecoration(
+          color: _NavColors.surface,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: _NavColors.outline),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(child: _buildStatusPill(state)),
+                if (_snapshot.accuracyMeters != null) ...[
+                  const SizedBox(width: 8),
+                  _buildGpsBadge(),
+                ],
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(top: 2, end: 8),
+                  child: Icon(
+                    Icons.place_rounded,
+                    size: 22,
+                    color: _NavColors.accent,
+                  ),
+                ),
+                Expanded(
+                  child: Text(
+                    _destinationLabel,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 19,
+                      height: 1.25,
+                      fontWeight: FontWeight.w800,
+                      color: _NavColors.textStrong,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: _buildStat(
+                    icon: Icons.route_rounded,
+                    value: distance,
+                    label: context.tr('Distance left', 'المسافة المتبقية'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _buildStat(
+                    icon: Icons.directions_walk_rounded,
+                    value: time,
+                    label: context.tr('Walking time', 'وقت المشي'),
+                  ),
+                ),
+              ],
+            ),
+            if (offRoute) ...[
+              const SizedBox(height: 10),
+              _buildOffRouteWarning(),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStatusPill(String state) {
+    final active = _snapshot.state == NavigationState.navigating;
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: active ? _NavColors.accent : AppColors.brown.shade100,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              active ? Icons.navigation_rounded : Icons.info_outline_rounded,
+              size: 15,
+              color: active ? AppColors.cream : _NavColors.textStrong,
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                state,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: active ? AppColors.cream : _NavColors.textStrong,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildGpsBadge() {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.gps_fixed_rounded, size: 14, color: _NavColors.textMuted),
+        const SizedBox(width: 4),
+        Text(
+          'GPS ±${_snapshot.accuracyMeters!.round()} ${context.metersUnit}',
+          // Mixed Latin/number/unit text reads correctly only as LTR.
+          textDirection: TextDirection.ltr,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: _NavColors.textMuted,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStat({
+    required IconData icon,
+    required String value,
+    required String label,
+  }) {
     return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.08),
+        color: AppColors.cream,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: color.withOpacity(0.25)),
       ),
       child: Row(
         children: [
-          Icon(icon, color: color),
-          const SizedBox(width: 10),
+          Icon(icon, size: 22, color: _NavColors.accent),
+          const SizedBox(width: 8),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  title,
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: color,
-                    fontWeight: FontWeight.w700,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    color: _NavColors.textStrong,
                   ),
                 ),
-                const SizedBox(height: 2),
                 Text(
-                  description,
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: AppColors.brown.shade800,
                     fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: _NavColors.textMuted,
                   ),
                 ),
               ],
@@ -467,102 +656,152 @@ class _LiveNavigationScreenState
     );
   }
 
-  Widget _buildStatusCard() {
-    final distance =
-        _formatDistance(
-      _snapshot.distanceFromRouteMeters,
+  String _offRouteText() {
+    final meters = _formatDistance(_snapshot.distanceFromRouteMeters);
+    return context.tr(
+      'You are off the route by $meters',
+      'أنت خارج المسار بمسافة $meters',
     );
+  }
 
-    final state =
-        _stateText(_snapshot.state);
-    final routingMethod =
-        widget.campusNavigation ? 'OSM + campus OSRM (foot)' : 'OSRM';
-
+  Widget _buildOffRouteWarning() {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(
-        horizontal: 18,
-        vertical: 16,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
         color: AppColors.brown.shade100,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: _NavColors.warning, width: 1.5),
       ),
       child: Row(
         children: [
-          Container(
-            width: 46,
-            height: 46,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: AppColors.brown.shade50,
-            ),
-            child: Icon(
-              Icons.navigation,
-              color: AppColors.brown.shade700,
+          Icon(Icons.warning_amber_rounded, size: 20, color: _NavColors.warning),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              _offRouteText(),
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: _NavColors.warning,
+              ),
             ),
           ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
-              children: [
-                Text(
-                  state,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  context.tr(
-                    'Route distance: $distance',
-                    'البعد عن المسار: $distance',
-                  ),
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: AppColors.brown.shade700,
-                  ),
-                ),
-                if (kDebugMode) ...[
-                  const SizedBox(height: 5),
+        ],
+      ),
+    );
+  }
+
+  // ===========================================================================
+  // BELT STATUS
+  // ===========================================================================
+
+  Widget _buildBeltConnectionCard(BeltConnectionState state) {
+    late final String title;
+    late final String description;
+    late final IconData icon;
+    var connected = false;
+
+    switch (state) {
+      case BeltConnectionState.connected:
+        title = context.tr('Belt connected', 'الحزام متصل');
+        description = context.tr(
+          'Belt vibration guidance is available.',
+          'الإرشاد بالاهتزاز عبر الحزام متاح.',
+        );
+        icon = Icons.bluetooth_connected;
+        connected = true;
+        break;
+      case BeltConnectionState.scanning:
+        title = context.tr('Searching for belt', 'جارٍ البحث عن الحزام');
+        description = context.tr(
+          'Keep the belt switched on and nearby.',
+          'أبقِ الحزام قيد التشغيل وقريبًا منك.',
+        );
+        icon = Icons.bluetooth_searching;
+        break;
+      case BeltConnectionState.connecting:
+        title = context.tr('Connecting to belt', 'جارٍ الاتصال بالحزام');
+        description = context.tr(
+          'Establishing the Bluetooth connection.',
+          'جارٍ إنشاء اتصال البلوتوث.',
+        );
+        icon = Icons.bluetooth_searching;
+        break;
+      case BeltConnectionState.reconnecting:
+        title = context.tr('Bluetooth connection lost', 'انقطع اتصال البلوتوث');
+        description = context.tr(
+          'Trying to reconnect. Belt vibration is unavailable until it reconnects.',
+          'جارٍ إعادة الاتصال. اهتزاز الحزام غير متاح حتى يعود الاتصال.',
+        );
+        icon = Icons.bluetooth_searching;
+        break;
+      case BeltConnectionState.disconnected:
+      case BeltConnectionState.scanFailed:
+        title = context.tr('Belt not connected', 'الحزام غير متصل');
+        description = context.tr(
+          'On-screen guidance continues; belt vibration is unavailable.',
+          'تستمر الإرشادات على الشاشة، لكن اهتزاز الحزام غير متاح.',
+        );
+        icon = Icons.bluetooth_disabled;
+        break;
+    }
+
+    return Semantics(
+      container: true,
+      label: '$title. $description',
+      excludeSemantics: true,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: connected ? _NavColors.surface : AppColors.cream,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: connected ? _NavColors.outline : AppColors.brown.shade200,
+          ),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: connected ? _NavColors.accent : AppColors.brown.shade100,
+              ),
+              child: Icon(
+                icon,
+                size: 18,
+                color: connected ? AppColors.cream : _NavColors.textStrong,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Text(
-                    'TEST ROUTING: $routingMethod',
-                    textDirection: TextDirection.ltr,
+                    title,
                     style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.5,
-                      color: widget.campusNavigation
-                          ? AppColors.brown.shade700
-                          : AppColors.brown.shade700,
+                      color: _NavColors.textStrong,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                  const SizedBox(height: 3),
                   Text(
-                    _engineDebugLine(),
-                    textDirection: TextDirection.ltr,
+                    description,
                     style: TextStyle(
-                      fontSize: 11,
-                      color: AppColors.brown.shade700,
+                      color: _NavColors.textBody,
+                      fontSize: 12,
+                      height: 1.3,
                     ),
                   ),
                 ],
-              ],
-            ),
-          ),
-          if (_snapshot.accuracyMeters != null)
-            Text(
-              'GPS\n±${_snapshot.accuracyMeters!.round()} ${context.metersUnit}',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 11,
-                color: AppColors.brown.shade600,
               ),
             ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -586,6 +825,10 @@ class _LiveNavigationScreenState
     ];
     return parts.isEmpty ? 'engine: waiting' : parts.join(' · ');
   }
+
+  // ===========================================================================
+  // GUIDANCE AREA
+  // ===========================================================================
 
   Widget _buildNavigationContent({
     required NavigationDirection? direction,
@@ -644,57 +887,22 @@ class _LiveNavigationScreenState
         Text(
           isNavigating
               ? context.tr('NEXT DIRECTION', 'الاتجاه التالي')
-              : context.tr('WAITING FOR NAVIGATION', 'بانتظار بدء الملاحة'),
+              : context.tr('WAITING TO START', 'بانتظار بدء الملاحة'),
           textAlign: TextAlign.center,
           style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
-            letterSpacing: context.letterSpacing(1.4),
-            color: AppColors.brown.shade600,
+            fontSize: 13,
+            fontWeight: FontWeight.w800,
+            letterSpacing: context.letterSpacing(1.6),
+            color: _NavColors.textMuted,
           ),
         ),
         SizedBox(height: gap),
-        AnimatedSwitcher(
-          duration: const Duration(
-            milliseconds: 300,
-          ),
-          transitionBuilder: (
-            Widget child,
-            Animation<double> animation,
-          ) {
-            return ScaleTransition(
-              scale: animation,
-              child: FadeTransition(
-                opacity: animation,
-                child: child,
-              ),
-            );
-          },
-          child: Container(
-            key: ValueKey(direction),
-            width: circleSize,
-            height: circleSize,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: AppColors.brown.shade50,
-              border: Border.all(
-                color: AppColors.brown.shade100,
-                width: 3,
-              ),
-            ),
-            // The arrow shows a physical direction (left/right of the
-            // walker), so it must never be mirrored by the RTL layout.
-            child: Center(
-              child: Directionality(
-                textDirection: TextDirection.ltr,
-                child: Icon(
-                  icon,
-                  size: circleSize * 140 / 220,
-                  color: AppColors.brown.shade600,
-                ),
-              ),
-            ),
-          ),
+        // Direction arrow: unchanged from the previous design (same circle,
+        // colors, size formula, icons and transition).
+        _buildDirectionArrow(
+          direction: direction,
+          icon: icon,
+          circleSize: circleSize,
         ),
         SizedBox(height: gap),
         AnimatedSwitcher(
@@ -705,78 +913,228 @@ class _LiveNavigationScreenState
             text,
             key: ValueKey(text),
             textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(fontSize: 28),
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontSize: 30,
+                  fontWeight: FontWeight.w800,
+                  color: _NavColors.textStrong,
+                ),
           ),
         ),
         const SizedBox(height: 12),
-        if (_snapshot.relativeAngle != null)
+        _buildGuidanceDetails(),
+        if (kDebugMode) ...[
+          const SizedBox(height: 6),
           Text(
-            context.tr('Direction angle: ', 'زاوية الاتجاه: ') +
-                '${_snapshot.relativeAngle!.toStringAsFixed(0)}°',
+            _engineDebugLine(),
+            textAlign: TextAlign.center,
+            textDirection: TextDirection.ltr,
             style: TextStyle(
-              fontSize: 14,
-              color: AppColors.brown.shade600,
+              fontSize: 10,
+              color: _NavColors.textMuted,
             ),
           ),
-        const SizedBox(height: 8),
-        if (_snapshot.heading != null)
-          Text(
-            context.tr('Heading: ', 'الاتجاه الحالي: ') +
-                '${_snapshot.heading!.toStringAsFixed(0)}°',
-            style: TextStyle(
-              fontSize: 13,
-              color: AppColors.brown.shade500,
-            ),
-          ),
+        ],
       ],
     );
   }
 
-  Widget _buildLoadingState() {
-    return const Center(
-      child: CircularProgressIndicator(),
-    );
-  }
-
-  Widget _buildArrivedState() {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            Icons.check_circle,
-            size: 100,
-            color: AppColors.brown,
+  /// The direction arrow exactly as before the redesign: circle, colors,
+  /// border, icon size ratio, never-mirrored icon and transition.
+  Widget _buildDirectionArrow({
+    required NavigationDirection? direction,
+    required IconData icon,
+    required double circleSize,
+  }) {
+    return AnimatedSwitcher(
+      duration: const Duration(
+        milliseconds: 300,
+      ),
+      transitionBuilder: (
+        Widget child,
+        Animation<double> animation,
+      ) {
+        return ScaleTransition(
+          scale: animation,
+          child: FadeTransition(
+            opacity: animation,
+            child: child,
           ),
-          const SizedBox(height: 24),
-          Text(
-            context.tr('You have arrived', 'لقد وصلت'),
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(fontSize: 28),
+        );
+      },
+      child: Container(
+        key: ValueKey(direction),
+        width: circleSize,
+        height: circleSize,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: AppColors.brown.shade50,
+          border: Border.all(
+            color: AppColors.brown.shade100,
+            width: 3,
           ),
-        ],
+        ),
+        // The arrow shows a physical direction (left/right of the
+        // walker), so it must never be mirrored by the RTL layout.
+        child: Center(
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: Icon(
+              icon,
+              size: circleSize * 140 / 220,
+              color: AppColors.brown.shade600,
+            ),
+          ),
+        ),
       ),
     );
   }
 
-  Widget _buildErrorState() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
+  /// Small secondary facts under the instruction (angle, heading, distance
+  /// from the route line), shown as chips.
+  Widget _buildGuidanceDetails() {
+    final chips = <Widget>[
+      if (_snapshot.relativeAngle != null)
+        _detailChip(
+          context.tr('Turn angle', 'زاوية الاتجاه'),
+          '${_snapshot.relativeAngle!.toStringAsFixed(0)}°',
+        ),
+      if (_snapshot.heading != null)
+        _detailChip(
+          context.tr('Heading', 'اتجاهك'),
+          '${_snapshot.heading!.toStringAsFixed(0)}°',
+        ),
+      if (_snapshot.distanceFromRouteMeters != null)
+        _detailChip(
+          context.tr('From route', 'عن المسار'),
+          _formatDistance(_snapshot.distanceFromRouteMeters),
+        ),
+    ];
+    if (chips.isEmpty) return const SizedBox.shrink();
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: 8,
+      runSpacing: 6,
+      children: chips,
+    );
+  }
+
+  Widget _detailChip(String label, String value) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: _NavColors.surface,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: _NavColors.outline),
+      ),
+      child: Text.rich(
+        TextSpan(
           children: [
-            Icon(
-              Icons.error_outline,
-              size: 80,
-              color: AppColors.brown,
+            TextSpan(text: '$label '),
+            TextSpan(
+              text: value,
+              style: const TextStyle(fontWeight: FontWeight.w800),
             ),
-            const SizedBox(height: 20),
-            ..._errorTexts(_errorMessage ?? 'Navigation error'),
           ],
         ),
+        style: TextStyle(fontSize: 12, color: _NavColors.textBody),
+      ),
+    );
+  }
+
+  Widget _buildLoadingState() {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          width: 44,
+          height: 44,
+          child: CircularProgressIndicator(
+            strokeWidth: 4,
+            color: _NavColors.accent,
+          ),
+        ),
+        const SizedBox(height: 16),
+        Text(
+          _stateText(_snapshot.state),
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+            color: _NavColors.textStrong,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildArrivedState() {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Container(
+          width: 120,
+          height: 120,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: _NavColors.surface,
+            border: Border.all(color: _NavColors.outline, width: 3),
+          ),
+          child: Icon(
+            Icons.check_rounded,
+            size: 72,
+            color: _NavColors.accent,
+          ),
+        ),
+        const SizedBox(height: 20),
+        Text(
+          context.tr('You have arrived', 'لقد وصلت'),
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                fontSize: 28,
+                fontWeight: FontWeight.w800,
+                color: _NavColors.textStrong,
+              ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          _destinationLabel,
+          textAlign: TextAlign.center,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w600,
+            color: _NavColors.textBody,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildErrorState() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+            width: 96,
+            height: 96,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: AppColors.brown.shade100,
+            ),
+            child: Icon(
+              Icons.error_outline_rounded,
+              size: 56,
+              color: _NavColors.warning,
+            ),
+          ),
+          const SizedBox(height: 18),
+          ..._errorTexts(_errorMessage ?? 'Navigation error'),
+        ],
       ),
     );
   }
@@ -785,9 +1143,11 @@ class _LiveNavigationScreenState
   /// translated; an unknown technical message in Arabic mode gets a clear
   /// Arabic summary with the original detail shown underneath.
   List<Widget> _errorTexts(String message) {
-    const mainStyle = TextStyle(
-      fontSize: 16,
-      fontWeight: FontWeight.w600,
+    final mainStyle = TextStyle(
+      fontSize: 17,
+      height: 1.35,
+      fontWeight: FontWeight.w700,
+      color: _NavColors.textStrong,
     );
     final translated = context.localizeMessage(message);
     if (!context.isArabic || translated != message) {
@@ -796,7 +1156,7 @@ class _LiveNavigationScreenState
       ];
     }
     return [
-      const Text(
+      Text(
         'تعذّرت متابعة الملاحة.',
         textAlign: TextAlign.center,
         style: mainStyle,
@@ -806,33 +1166,56 @@ class _LiveNavigationScreenState
         message,
         textAlign: TextAlign.center,
         textDirection: TextDirection.ltr,
-        style: TextStyle(fontSize: 13, color: AppColors.brown.shade700),
+        style: TextStyle(fontSize: 13, color: _NavColors.textBody),
       ),
     ];
   }
 
+  // ===========================================================================
+  // ACTION BUTTON
+  // ===========================================================================
+
   Widget _buildBottomControls({
     required bool isArrived,
   }) {
-    if (isArrived) {
-      return SizedBox(
-        width: double.infinity,
-        child: ElevatedButton(
-          onPressed: _stopNavigation,
-          child: Text(context.tr('DONE', 'تم')),
-        ),
-      );
-    }
+    final label = isArrived
+        ? context.tr('Done', 'تم')
+        : context.tr('Stop navigation', 'إيقاف الملاحة');
 
     return SizedBox(
       width: double.infinity,
+      height: 56,
       child: ElevatedButton(
         onPressed: _stopNavigation,
         style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.brown.shade50,
-          foregroundColor: AppColors.brown.shade700,
+          backgroundColor: _NavColors.textStrong,
+          foregroundColor: AppColors.cream,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          textStyle: const TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w800,
+          ),
         ),
-        child: Text(context.tr('STOP NAVIGATION', 'إيقاف الملاحة')),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              isArrived ? Icons.check_rounded : Icons.stop_rounded,
+              size: 24,
+            ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -843,4 +1226,3 @@ class _LiveNavigationScreenState
     super.dispose();
   }
 }
-
