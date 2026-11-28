@@ -81,20 +81,20 @@ class SettingsScreen extends ConsumerWidget {
                         title: 'Settings',
                         titleAr: 'الإعدادات',
                         description:
-                'Settings is a vertically scrolling page. Its sections appear one below another in this order: App Language, Device, Voice Language, Search City, and Account.',
+                'Settings is a vertically scrolling page. Its sections appear one below another in this order: Droobi Belt, App Language, Speech Language, Search City, and Account.',
                         descriptionAr:
-                'صفحة الإعدادات قابلة للتمرير عموديًا. تظهر أقسامها واحدًا تحت الآخر بهذا الترتيب: لغة التطبيق، ثم الجهاز، ثم لغة الصوت، ثم مدينة البحث، ثم الحساب.',
+                'صفحة الإعدادات قابلة للتمرير عموديًا. تظهر أقسامها واحدًا تحت الآخر بهذا الترتيب: حزام دروبي، ثم لغة التطبيق، ثم لغة التحدّث، ثم مدينة البحث، ثم الحساب.',
                         tips: [
-                  'At the top, use the App Language section to choose العربية or English. The whole app switches immediately and keeps your choice after it is closed or the phone restarts.',
-                  'Below it, find the Device section and read the connection status. Tap Connect / Reconnect Belt in the full-width button beneath the status; when connected, the button changes to Disconnect Belt.',
-                  'Scroll down to Voice Language. On the right side of this section, tap EN or AR; the selected language option is highlighted.',
+                  'At the top, find the Droobi Belt section and read the connection status. Tap Connect / Reconnect Belt in the full-width button beneath the status; when connected, the button changes to Disconnect Belt.',
+                  'Below it, use the App Language section to choose العربية or English. The whole app switches immediately and keeps your choice after it is closed or the phone restarts.',
+                  'Scroll down to Speech Language. On the right side of this section, tap EN or AR; the selected language option is highlighted.',
                   'Scroll farther down to Search City. Tap the dropdown control on the right, choose a city from the menu, and the selected city is shown in the control.',
                   'Scroll to the Account section near the bottom and tap Log Out to end the session. If location or Bluetooth permission is denied, open the phone’s system Settings, enable the permission, and return to Droobi.',
                 ],
               tipsAr: [
-                  'في الأعلى، استخدم قسم لغة التطبيق لاختيار العربية أو English. يتغير التطبيق بالكامل فورًا، ويحتفظ باختيارك بعد إغلاقه أو إعادة تشغيل الهاتف.',
-                  'أسفله، ابحث عن قسم الجهاز واقرأ حالة الاتصال. اضغط زر «توصيل / إعادة توصيل الحزام» العريض أسفل الحالة؛ وعند الاتصال يتغير اسمه إلى «فصل الحزام».',
-                  'مرّر إلى أسفل حتى قسم لغة الصوت. في الجهة اليسرى من القسم، اضغط «عربي» أو «إنجليزي»؛ ويظهر خيار اللغة المحدد بشكل مميز.',
+                  'في الأعلى، ابحث عن قسم حزام دروبي واقرأ حالة الاتصال. اضغط زر «توصيل / إعادة توصيل الحزام» العريض أسفل الحالة؛ وعند الاتصال يتغير اسمه إلى «فصل الحزام».',
+                  'أسفله، استخدم قسم لغة التطبيق لاختيار العربية أو English. يتغير التطبيق بالكامل فورًا، ويحتفظ باختيارك بعد إغلاقه أو إعادة تشغيل الهاتف.',
+                  'مرّر إلى أسفل حتى قسم لغة التحدّث. في الجهة اليسرى من القسم، اضغط «عربي» أو «إنجليزي»؛ ويظهر خيار اللغة المحدد بشكل مميز.',
                   'واصل التمرير إلى قسم مدينة البحث. اضغط القائمة المنسدلة في الجهة اليسرى، واختر مدينة من القائمة؛ وستظهر المدينة المحددة داخل عنصر الاختيار.',
                   'مرّر إلى قسم الحساب قرب الأسفل واضغط «تسجيل الخروج» لإنهاء الجلسة. إذا رُفض إذن الموقع أو البلوتوث، افتح إعدادات الهاتف، وفعّل الإذن، ثم ارجع إلى دروبي.',
                 ],
@@ -103,6 +103,75 @@ class SettingsScreen extends ConsumerWidget {
                   ),
 
                   const SizedBox(height: 16),
+
+                  // Droobi belt
+                  _sectionLabel(context, context.tr('DROOBI BELT', 'حزام دروبي')),
+
+                  const SizedBox(height: 10),
+
+                  AppCard(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      children: [
+                        const SizedBox(height: 14),
+
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: ConnectionStatusIndicator(
+                            state: state,
+                          ),
+                        ),
+
+                        const SizedBox(height: 14),
+
+                        SizedBox(
+                          width: double.infinity,
+                          height: 44,
+                          child: OutlinedButton.icon(
+                            onPressed: () {
+                              if (isConnected) {
+                                beltService.disconnect();
+                              } else {
+                                beltService.scanAndConnect();
+                              }
+                            },
+                            icon: Icon(
+                              isConnected
+                                  ? Icons.bluetooth_disabled
+                                  : Icons.bluetooth_searching,
+                              size: 18,
+                            ),
+                            label: Text(
+                              isConnected
+                                  ? context.tr('Disconnect Belt', 'فصل الحزام')
+                                  : context.tr(
+                                      'Connect / Reconnect Belt',
+                                      'توصيل / إعادة توصيل الحزام',
+                                    ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor:
+                                  isConnected ? _red : _blue,
+                              side: BorderSide(
+                                color: (isConnected
+                                        ? _red
+                                        : _blue)
+                                    .withValues(alpha: 0.35),
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius:
+                                    BorderRadius.circular(10),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 28),
 
                   // App language (interface text + layout direction)
                   _sectionLabel(
@@ -182,79 +251,10 @@ class SettingsScreen extends ConsumerWidget {
 
                   const SizedBox(height: 28),
 
-                  // Device
-                  _sectionLabel(context, context.tr('DEVICE', 'الجهاز')),
-
-                  const SizedBox(height: 10),
-
-                  AppCard(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      children: [
-                        const SizedBox(height: 14),
-
-                        Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: ConnectionStatusIndicator(
-                            state: state,
-                          ),
-                        ),
-
-                        const SizedBox(height: 14),
-
-                        SizedBox(
-                          width: double.infinity,
-                          height: 44,
-                          child: OutlinedButton.icon(
-                            onPressed: () {
-                              if (isConnected) {
-                                beltService.disconnect();
-                              } else {
-                                beltService.scanAndConnect();
-                              }
-                            },
-                            icon: Icon(
-                              isConnected
-                                  ? Icons.bluetooth_disabled
-                                  : Icons.bluetooth_searching,
-                              size: 18,
-                            ),
-                            label: Text(
-                              isConnected
-                                  ? context.tr('Disconnect Belt', 'فصل الحزام')
-                                  : context.tr(
-                                      'Connect / Reconnect Belt',
-                                      'توصيل / إعادة توصيل الحزام',
-                                    ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor:
-                                  isConnected ? _red : _blue,
-                              side: BorderSide(
-                                color: (isConnected
-                                        ? _red
-                                        : _blue)
-                                    .withValues(alpha: 0.35),
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius:
-                                    BorderRadius.circular(10),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 28),
-
                   // Voice language
                   _sectionLabel(
                     context,
-                    context.tr('VOICE LANGUAGE', 'لغة الصوت'),
+                    context.tr('SPEECH LANGUAGE', 'لغة التحدّث'),
                   ),
 
                   const SizedBox(height: 10),
@@ -273,7 +273,7 @@ class SettingsScreen extends ConsumerWidget {
 
                         Expanded(
                           child: Text(
-                            context.tr('Voice Language', 'لغة الأوامر الصوتية'),
+                            context.tr('Speech Language', 'لغة التحدّث'),
                             style: const TextStyle(
                               fontSize: 15,
                               color: _text,
@@ -403,7 +403,7 @@ class SettingsScreen extends ConsumerWidget {
                                   return DropdownMenuItem<String>(
                                     value: city,
                                     child: Text(
-                                      context.cityName(city),
+                                      _cityLabel(context, city),
                                       style: const TextStyle(
                                         fontSize: 14,
                                         color: _text,
@@ -587,6 +587,13 @@ class SettingsScreen extends ConsumerWidget {
       ),
     );
   }
+
+  /// Display name for a search city. Label only: the stored and searched
+  /// value stays 'East Jerusalem'.
+  String _cityLabel(BuildContext context, String city) =>
+      city == 'East Jerusalem'
+          ? context.tr('Jerusalem', 'القدس')
+          : context.cityName(city);
 
   Widget _sectionLabel(BuildContext context, String text) {
     return Text(
