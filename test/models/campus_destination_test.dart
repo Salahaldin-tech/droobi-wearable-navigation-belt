@@ -1,7 +1,7 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:droobi/models/campus_destination.dart';
+import 'package:droobi/screens/university/university_locations_screen.dart';
 import 'package:droobi/models/lat_lon.dart';
 import 'package:droobi/services/routing/osrm_routing_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -44,14 +44,8 @@ const _unavailable = [
 ];
 
 /// Card names declared in the Uni screen (`_UniversityItem(name: ...)`).
-List<String> _uniScreenCardNames() {
-  final source = File('lib/screens/university/university_locations_screen.dart')
-      .readAsStringSync();
-  return RegExp(r"_UniversityItem\(\s*name:\s*'([^']+)'")
-      .allMatches(source)
-      .map((m) => m.group(1)!)
-      .toList();
-}
+List<String> _uniScreenCardNames() =>
+    allUniversityItems.map((item) => item.name).toList();
 
 void main() {
   test('every destination uses the exact JOSM entrance coordinates', () {

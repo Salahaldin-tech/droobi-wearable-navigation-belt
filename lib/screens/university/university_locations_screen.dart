@@ -131,8 +131,8 @@ class _UniversityLocationsScreenState
   // keyed by these exact names (fixed entrance points from the JOSM map).
   // ===========================================================================
 
-  static const List<_UniversityItem> _colleges = [
-    _UniversityItem(
+  static const List<UniversityItem> _colleges = [
+    UniversityItem(
       name: 'Allied Medical Sciences – AMS-A',
       nameAr: 'كلية العلوم الطبية المساعدة – المبنى A',
       aliases: [
@@ -142,7 +142,7 @@ class _UniversityLocationsScreenState
         'AMS-A',
       ],
     ),
-    _UniversityItem(
+    UniversityItem(
       name: 'Allied Medical Sciences – AMS-B',
       nameAr: 'كلية العلوم الطبية المساعدة – المبنى B',
       aliases: [
@@ -152,7 +152,7 @@ class _UniversityLocationsScreenState
         'AMS-B',
       ],
     ),
-    _UniversityItem(
+    UniversityItem(
       name: 'Faculty of Arts and Education',
       nameAr: 'كلية الآداب والتربية',
       aliases: [
@@ -165,7 +165,7 @@ class _UniversityLocationsScreenState
         'كلية الآداب والتربية',
       ],
     ),
-    _UniversityItem(
+    UniversityItem(
       name: 'Faculty of Business',
       nameAr: 'كلية الأعمال',
       aliases: [
@@ -173,7 +173,7 @@ class _UniversityLocationsScreenState
         'Business',
       ],
     ),
-    _UniversityItem(
+    UniversityItem(
       name: 'Dentistry – DEN-A',
       nameAr: 'كلية طب الأسنان – المبنى A',
       aliases: [
@@ -182,7 +182,7 @@ class _UniversityLocationsScreenState
         'DEN-A',
       ],
     ),
-    _UniversityItem(
+    UniversityItem(
       name: 'Dentistry – DEN-B',
       nameAr: 'كلية طب الأسنان – المبنى B',
       aliases: [
@@ -191,7 +191,7 @@ class _UniversityLocationsScreenState
         'DEN-B',
       ],
     ),
-    _UniversityItem(
+    UniversityItem(
       name: 'Faculty of Engineering',
       nameAr: 'كلية الهندسة',
       aliases: [
@@ -202,7 +202,7 @@ class _UniversityLocationsScreenState
         'EIT',
       ],
     ),
-    _UniversityItem(
+    UniversityItem(
       name: 'Faculty of Information Technology',
       nameAr: 'كلية تكنولوجيا المعلومات',
       aliases: [
@@ -212,7 +212,7 @@ class _UniversityLocationsScreenState
         'EIT',
       ],
     ),
-    _UniversityItem(
+    UniversityItem(
       name: 'Faculty of Law',
       nameAr: 'كلية القانون',
       aliases: [
@@ -221,7 +221,7 @@ class _UniversityLocationsScreenState
         'LAW',
       ],
     ),
-    _UniversityItem(
+    UniversityItem(
       name: 'Faculty of Medicine',
       nameAr: 'كلية الطب',
       aliases: [
@@ -229,7 +229,7 @@ class _UniversityLocationsScreenState
         'Medicine',
       ],
     ),
-    _UniversityItem(
+    UniversityItem(
       name: 'Faculty of Nursing',
       nameAr: 'كلية التمريض',
       aliases: [
@@ -237,7 +237,7 @@ class _UniversityLocationsScreenState
         'Nursing',
       ],
     ),
-    _UniversityItem(
+    UniversityItem(
       name: 'Faculty of Pharmacy',
       nameAr: 'كلية الصيدلة',
       aliases: [
@@ -245,7 +245,7 @@ class _UniversityLocationsScreenState
         'Pharmacy',
       ],
     ),
-    _UniversityItem(
+    UniversityItem(
       name: 'Faculty of Science',
       nameAr: 'كلية العلوم',
       aliases: [
@@ -255,7 +255,7 @@ class _UniversityLocationsScreenState
         'A&S',
       ],
     ),
-    _UniversityItem(
+    UniversityItem(
       name: 'Faculty of Sports Sciences',
       nameAr: 'كلية علوم الرياضة',
       aliases: [
@@ -267,8 +267,8 @@ class _UniversityLocationsScreenState
     ),
   ];
 
-  static const List<_UniversityItem> _gates = [
-    _UniversityItem(
+  static const List<UniversityItem> _gates = [
+    UniversityItem(
       name: 'Gate 1',
       nameAr: 'البوابة ١',
       aliases: [
@@ -276,7 +276,7 @@ class _UniversityLocationsScreenState
         'G1',
       ],
     ),
-    _UniversityItem(
+    UniversityItem(
       name: 'Gate 2',
       nameAr: 'البوابة ٢',
       aliases: [
@@ -284,7 +284,7 @@ class _UniversityLocationsScreenState
         'G2',
       ],
     ),
-    _UniversityItem(
+    UniversityItem(
       name: 'Gate 3',
       nameAr: 'البوابة ٣',
       aliases: [
@@ -293,7 +293,7 @@ class _UniversityLocationsScreenState
         'Gate 3 University Visitors Gate',
       ],
     ),
-    _UniversityItem(
+    UniversityItem(
       name: 'Gate 4',
       nameAr: 'البوابة ٤',
       aliases: [
@@ -301,7 +301,7 @@ class _UniversityLocationsScreenState
         'G4',
       ],
     ),
-    _UniversityItem(
+    UniversityItem(
       name: 'Gate 5',
       nameAr: 'البوابة ٥',
       aliases: [
@@ -311,8 +311,8 @@ class _UniversityLocationsScreenState
     ),
   ];
 
-  static const List<_UniversityItem> _facilities = [
-    _UniversityItem(
+  static const List<UniversityItem> _facilities = [
+    UniversityItem(
       name: 'Cafeteria',
       nameAr: 'الكافتيريا',
       aliases: [
@@ -321,7 +321,7 @@ class _UniversityLocationsScreenState
         'SC',
       ],
     ),
-    _UniversityItem(
+    UniversityItem(
       name: 'Administration',
       nameAr: 'الإدارة',
       aliases: [
@@ -330,7 +330,7 @@ class _UniversityLocationsScreenState
         'AD',
       ],
     ),
-    _UniversityItem(
+    UniversityItem(
       name: 'Deanship of Admission and Registration',
       nameAr: 'عمادة القبول والتسجيل',
       aliases: [
@@ -341,7 +341,7 @@ class _UniversityLocationsScreenState
         'DAR',
       ],
     ),
-    _UniversityItem(
+    UniversityItem(
       name: 'Presidential Building',
       nameAr: 'مبنى الرئاسة',
       aliases: [
@@ -350,7 +350,7 @@ class _UniversityLocationsScreenState
         'PR',
       ],
     ),
-    _UniversityItem(
+    UniversityItem(
       name: 'International Soccer Stadium',
       nameAr: 'ملعب كرة القدم الدولي',
       aliases: [
@@ -360,7 +360,7 @@ class _UniversityLocationsScreenState
         'ISS',
       ],
     ),
-    _UniversityItem(
+    UniversityItem(
       name: 'Library',
       nameAr: 'المكتبة',
       aliases: [
@@ -382,10 +382,10 @@ class _UniversityLocationsScreenState
   }
 
   /// Location name in the active language (navigation still uses [name]).
-  String _itemLabel(BuildContext context, _UniversityItem item) =>
+  String _itemLabel(BuildContext context, UniversityItem item) =>
       context.isArabic ? item.nameAr : item.name;
 
-  List<_UniversityItem> _itemsForCategory(String category) {
+  List<UniversityItem> _itemsForCategory(String category) {
     switch (category) {
       case 'Gates':
         return _gates;
@@ -397,7 +397,7 @@ class _UniversityLocationsScreenState
     }
   }
 
-  List<_UniversityItem> _visibleItems() {
+  List<UniversityItem> _visibleItems() {
     // While searching, look across every category (not just the selected
     // pill) so a query always finds a match regardless of which filter is
     // active. With no query, fall back to just the selected category.
@@ -697,7 +697,7 @@ class _UniversityLocationsScreenState
   /// Picks a more specific icon per place instead of reusing one generic
   /// pin for every card — colleges get a school icon, gates get a door
   /// icon, and each facility gets its own icon by name.
-  IconData _iconForItem(_UniversityItem item) {
+  static IconData _iconForItem(UniversityItem item) {
     if (_colleges.contains(item)) {
       return Icons.school_outlined;
     }
@@ -725,7 +725,7 @@ class _UniversityLocationsScreenState
 
   Widget _buildLocationCard({
     required BuildContext context,
-    required _UniversityItem item,
+    required UniversityItem item,
   }) {
     // Availability is checked on tap against the fixed coordinates in
     // campus_destination.dart; cards without one show an "unavailable" message.
@@ -811,9 +811,11 @@ class _UniversityLocationsScreenState
   // LOCATION SELECT
   // ===========================================================================
 
-  void _handleLocationSelect(
+  // Static so the Search screen can trigger exactly the same selection via
+  // [selectUniversityItem] without duplicating this logic.
+  static void _handleLocationSelect(
     BuildContext context,
-    _UniversityItem item,
+    UniversityItem item,
   ) {
     final destination = campusDestinationByName(item.name)?.position;
 
@@ -839,9 +841,9 @@ class _UniversityLocationsScreenState
   // UNAVAILABLE LOCATION
   // ===========================================================================
 
-  void _showUnavailableMessage(
+  static void _showUnavailableMessage(
     BuildContext context,
-    _UniversityItem item,
+    UniversityItem item,
   ) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -861,11 +863,43 @@ class _UniversityLocationsScreenState
 }
 
 // ==============================================================================
+// SHARED ACCESS (used by the Search screen)
+//
+// The Uni screen's lists above stay the single source of truth for campus
+// destinations; coordinates stay in campus_destination.dart.
+// ==============================================================================
+
+/// Every Uni-screen destination, in the same order as the Uni screen
+/// (colleges, gates, facilities).
+List<UniversityItem> get allUniversityItems => const [
+      ..._UniversityLocationsScreenState._colleges,
+      ..._UniversityLocationsScreenState._gates,
+      ..._UniversityLocationsScreenState._facilities,
+    ];
+
+/// Uni-screen destinations whose English name, Arabic name or alias
+/// partially matches [query]. Returns an empty list for a blank query.
+List<UniversityItem> searchUniversityItems(String query) {
+  final q = UniversityItem.normalizeQuery(query);
+  if (q.isEmpty) return const [];
+  return allUniversityItems.where((item) => item.matches(q)).toList();
+}
+
+/// Same icon the Uni screen shows on this destination's card.
+IconData universityItemIcon(UniversityItem item) =>
+    _UniversityLocationsScreenState._iconForItem(item);
+
+/// Runs exactly the same selection the Uni screen runs when its card is
+/// tapped (campus live navigation, or the "not available yet" message).
+void selectUniversityItem(BuildContext context, UniversityItem item) =>
+    _UniversityLocationsScreenState._handleLocationSelect(context, item);
+
+// ==============================================================================
 // UNIVERSITY ITEM
 // ==============================================================================
 
-class _UniversityItem {
-  const _UniversityItem({
+class UniversityItem {
+  const UniversityItem({
     required this.name,
     required this.nameAr,
     required this.aliases,
@@ -874,4 +908,35 @@ class _UniversityItem {
   final String name;
   final String nameAr;
   final List<String> aliases;
+
+  /// True when an already-normalized [normalizedQuery] (see
+  /// [normalizeQuery]) is contained in the name, Arabic name or any alias.
+  bool matches(String normalizedQuery) {
+    if (normalizedQuery.isEmpty) return false;
+    return [name, nameAr, ...aliases]
+        .any((text) => normalizeQuery(text).contains(normalizedQuery));
+  }
+
+  /// Case-, separator- and Arabic-spelling-insensitive form used for
+  /// partial matching: "Eng" ↔ "Engineering", "هند" ↔ "الهندسة",
+  /// "بوابه 3" ↔ "البوابة ٣", "اداب" ↔ "الآداب".
+  static String normalizeQuery(String value) {
+    var s = value.toLowerCase();
+    // Arabic diacritics and tatweel.
+    s = s.replaceAll(RegExp('[ً-ْٰـ]'), '');
+    // Alef/hamza, ta marbuta and alef maqsura spelling variants.
+    s = s
+        .replaceAll(RegExp('[آأإٱ]'), 'ا')
+        .replaceAll('ة', 'ه')
+        .replaceAll('ى', 'ي');
+    // Arabic-Indic and Eastern Arabic-Indic digits to ASCII.
+    s = s.replaceAllMapped(RegExp('[٠-٩۰-۹]'), (m) {
+      final code = m[0]!.codeUnitAt(0);
+      final base = code >= 0x06F0 ? 0x06F0 : 0x0660;
+      return String.fromCharCode(0x30 + code - base);
+    });
+    // Dashes/underscores/whitespace collapse to a single space.
+    s = s.replaceAll(RegExp(r'[\s\-_–—]+'), ' ').trim();
+    return s;
+  }
 }
