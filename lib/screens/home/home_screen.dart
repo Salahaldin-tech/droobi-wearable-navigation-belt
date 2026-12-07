@@ -22,6 +22,7 @@ import '../../widgets/droobi_bottom_nav.dart';
 import '../../widgets/voice_command_button.dart';
 import '../destination/destination_search_screen.dart';
 import '../favorites/favorites_screen.dart';
+import '../history/history_screen.dart';
 import '../settings/settings_screen.dart';
 import '../university/university_locations_screen.dart';
 import 'AboutUsScreen.dart';
@@ -418,13 +419,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                               descriptionAr:
                 'ترتيب الصفحة الرئيسية عمودي: اسم التطبيق وزر المساعدة في أعلى اليمين وزر القائمة في أعلى اليسار، وأسفلهما حقل البحث عن وجهة، ثم بطاقة حالة الحزام، والميكروفون قرب منتصف الشاشة، وشريط التنقل في أسفلها.',
                               tips: [
-                  'At the top-right, tap the ☰ menu button to open the side menu. The menu items appear in a vertical list; tap Favorites, University, Settings, or About Us to open that page.',
+                  'At the top-right, tap the ☰ menu button to open the side menu. The menu items appear in a vertical list; tap Favorites, University, History, Settings, or About Us to open that page. Log out is at the very bottom of the menu.',
                   'Below the app name near the top, tap the wide Search destination field. The Search Destination page opens, with a search field at the top and matching results arranged as vertical rows below it.',
                   'Near the center of Home, press and hold the microphone button, say the destination, then release it. When speech is recognized, the recognized text appears beneath the microphone; the app then opens destination search.',
                   'Below the destination search field, read the belt status card. To connect the belt, open the top-right menu, choose Settings, and use the Connect / Reconnect Belt button in the Device section.',
                 ],
               tipsAr: [
-                  'في أعلى يسار الشاشة، اضغط زر القائمة لفتح القائمة الجانبية من جهة اليمين. تظهر خياراتها في قائمة عمودية؛ اضغط المفضلة أو الجامعة أو الإعدادات أو من نحن لفتح الصفحة المطلوبة.',
+                  'في أعلى يسار الشاشة، اضغط زر القائمة لفتح القائمة الجانبية من جهة اليمين. تظهر خياراتها في قائمة عمودية؛ اضغط المفضلة أو الجامعة أو سجل الرحلات أو الإعدادات أو من نحن لفتح الصفحة المطلوبة. ويوجد «تسجيل الخروج» في أسفل القائمة.',
                   'أسفل اسم التطبيق قرب أعلى الشاشة، اضغط حقل «ابحث عن وجهة» العريض. ستفتح صفحة البحث عن وجهة، وفي أعلاها حقل البحث وتظهر النتائج المطابقة تحته على شكل صفوف عمودية.',
                   'قرب منتصف الصفحة الرئيسية، اضغط مطولًا على زر الميكروفون واذكر الوجهة ثم ارفع إصبعك. عند التعرّف على الكلام، يظهر النص أسفل الميكروفون، ثم يفتح التطبيق شاشة البحث عن الوجهة.',
                   'أسفل حقل البحث عن الوجهة، اقرأ بطاقة حالة الحزام. لتوصيل الحزام، افتح القائمة من أعلى اليسار، واختر الإعدادات، ثم اضغط «توصيل / إعادة توصيل الحزام» في قسم الجهاز.',
@@ -897,6 +898,28 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                         ),
 
                         // ==================================================
+                        // HISTORY
+                        // ==================================================
+
+                        _MenuItem(
+                          icon: Icons.history,
+                          label: context.tr('History', 'سجل الرحلات'),
+                          onTap: () {
+                            Navigator.of(
+                              context,
+                            ).pop();
+
+                            Navigator.of(
+                              context,
+                            ).push(
+                              MaterialPageRoute(
+                                builder: (_) => const HistoryScreen(),
+                              ),
+                            );
+                          },
+                        ),
+
+                        // ==================================================
                         // SETTINGS
                         // ==================================================
 
@@ -916,20 +939,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                               ),
                             );
                           },
-                        )
-                      ],
-                    ),
-                  ),
+                        ),
 
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(
-                      start: 15,
-                      bottom: 30,
-                    ),
-                    child: _MenuItem(
-                      icon: Icons.info_outline,
-                      label: context.tr('About Us', 'من نحن'),
-                      onTap: () {
+                        // ==================================================
+                        // ABOUT US
+                        // ==================================================
+
+                        _MenuItem(
+                          icon: Icons.info_outline,
+                          label: context.tr('About Us', 'من نحن'),
+                          onTap: () {
                             Navigator.of(
                               context,
                             ).pop();
@@ -942,6 +961,42 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                               ),
                             );
                           },
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // ========================================================
+                  // LOG OUT (pinned at the bottom)
+                  // Same sign-out as Settings: sign out, then return to the
+                  // first route so the app shows the sign-in screen.
+                  // ========================================================
+
+                  Divider(
+                    height: 1,
+                    thickness: 1,
+                    indent: 24,
+                    endIndent: 24,
+                    color: AppColors.brown.withValues(alpha: 0.15),
+                  ),
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      8,
+                      16,
+                      MediaQuery.of(context).padding.bottom + 16,
+                    ),
+                    child: _MenuItem(
+                      icon: Icons.logout,
+                      label: context.tr('Log out', 'تسجيل الخروج'),
+                      onTap: () async {
+                        final navigator = Navigator.of(context);
+                        navigator.pop();
+
+                        await ref.read(authServiceProvider).signOut();
+
+                        navigator.popUntil((route) => route.isFirst);
+                      },
                     ),
                   ),
                   
