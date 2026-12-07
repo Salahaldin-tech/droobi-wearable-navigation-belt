@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/enums/belt_connection_state.dart';
 import '../../core/navigation/walking_estimate.dart';
+import '../../models/completed_trip.dart';
 import '../../models/lat_lon.dart';
 import '../../models/navigation_direction.dart';
 import '../../services/navigation/navigation_service.dart';
@@ -14,6 +15,7 @@ import '../../widgets/page_header.dart';
 import '../../widgets/page_help_button.dart';
 import '../../state/belt_connection_notifier.dart';
 import '../../state/navigation_notifier.dart';
+import '../../state/trip_history_notifier.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../l10n/l10n.dart';
@@ -69,6 +71,13 @@ class _LiveNavigationScreenState
   bool _starting = false;
   String? _errorMessage;
 
+  // Trip history (display/record only; no effect on navigation). A trip is
+  // saved once per screen session, and only when this session was actively
+  // navigating before the service confirmed arrival.
+  final DateTime _sessionStartedAt = DateTime.now();
+  bool _sawNavigating = false;
+  bool _tripRecorded = false;
+
   @override
   void initState() {
     super.initState();
@@ -107,6 +116,8 @@ class _LiveNavigationScreenState
             _errorMessage = null;
           }
         });
+
+        _recordTripIfArrived(snapshot);
       },
       onError: (Object error) {
         if (!mounted) {
@@ -135,6 +146,41 @@ class _LiveNavigationScreenState
       });
     } finally {
       _starting = false;
+    }
+  }
+
+  /// Saves this trip to History when the navigation service confirms
+  /// arrival. Stopped, cancelled or interrupted trips never reach the
+  /// arrived state, so they are never saved. Failures here must never
+  /// affect navigation, so they are only logged.
+  void _recordTripIfArrived(NavigationSnapshot snapshot) {
+    if (snapshot.state == NavigationState.navigating) {
+      _sawNavigating = true;
+      return;
+    }
+    if (snapshot.state != NavigationState.arrived ||
+        !_sawNavigating ||
+        _tripRecorded) {
+      return;
+    }
+    _tripRecorded = true;
+
+    final destination = widget.destination;
+    final trip = CompletedTrip(
+      id: '${_sessionStartedAt.microsecondsSinceEpoch}'
+          '@${destination.latitude},${destination.longitude}',
+      destinationName: widget.destinationName?.trim() ?? '',
+      completedAt: DateTime.now(),
+      campus: widget.campusNavigation,
+      latitude: destination.latitude,
+      longitude: destination.longitude,
+    );
+    try {
+      ref.read(tripRecorderProvider).record(trip).catchError((Object error) {
+        debugPrint('Trip history: could not save trip: $error');
+      });
+    } catch (error) {
+      debugPrint('Trip history: could not save trip: $error');
     }
   }
 
