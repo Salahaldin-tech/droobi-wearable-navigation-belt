@@ -55,8 +55,11 @@ final navigationServiceProvider =
     campusGpsFilterService:
         GpsFilterService(),
 
+    // Turn the cue onto the outgoing street 6 m before a turn (default 3 m).
+    // GPS rate, receiver latency and the 500 ms direction confirmation add
+    // about 2 s, so at 3 m the cue often arrived at or after the corner.
     routeProgressService:
-        RouteProgressService(),
+        RouteProgressService(turnSwitchDistanceMeters: 6.0),
 
     directionCalculator:
         DirectionCalculator(),
