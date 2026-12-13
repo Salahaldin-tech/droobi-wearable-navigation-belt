@@ -10,7 +10,16 @@ class FlutterTtsFeedbackService implements FeedbackService {
     _tts.setSpeechRate(0.5);
     _tts.setVolume(1.0);
     _tts.setPitch(1.0);
+    // Once an announcement has finished, anything may be spoken again.
+    // Without this, a lower-priority message (e.g. a routine one after a
+    // safety warning) would be dropped forever. A cancelled utterance is
+    // not handled here: cancelling happens when a newer announcement
+    // interrupts, and that one has already set its own priority.
+    _tts.setCompletionHandler(_finished);
+    _tts.setErrorHandler((_) => _finished());
   }
+
+  void _finished() => _currentPriority = null;
 
   final FlutterTts _tts;
 
