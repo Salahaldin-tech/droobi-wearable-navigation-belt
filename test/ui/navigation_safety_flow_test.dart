@@ -42,6 +42,9 @@ class _CountingNavigation implements NavigationService {
   int starts = 0;
   int stops = 0;
 
+  /// The first [failures] starts fail like an unreachable route server.
+  int failures = 0;
+
   void emit(NavigationSnapshot snapshot) => _out.add(snapshot);
 
   @override
@@ -54,6 +57,15 @@ class _CountingNavigation implements NavigationService {
     bool campusNavigation = false,
   }) async {
     starts++;
+    if (starts <= failures) {
+      const message = 'The routing server did not respond in time. '
+          'Please try again.';
+      _out.add(const NavigationSnapshot(
+        state: NavigationState.routeUnavailable,
+        errorMessage: message,
+      ));
+      throw const NavigationFailure(message);
+    }
     _out.add(_navigating);
   }
 
@@ -269,6 +281,23 @@ void main() {
     expect(rig.gentleAlerts.single, startsWith('GPS signal lost.'));
     expect(rig.navigation.stops, 0);
     expect(find.text('Navigation paused'), findsNothing);
+  });
+
+  testWidgets('Try again after a failed start keeps safety monitoring on',
+      (tester) async {
+    final rig = _Rig();
+    rig.navigation.failures = 1;
+    await _open(tester, rig);
+    expect(find.text('Try again'), findsOneWidget);
+
+    await _tap(tester, 'Try again');
+    expect(rig.navigation.starts, 2);
+    expect(find.text('FORWARD'), findsOneWidget);
+
+    rig.readiness.switchLocation(false);
+    await _settle(tester);
+    expect(rig.navigation.stops, 1);
+    expect(find.text('Location was turned off'), findsWidgets);
   });
 
   testWidgets('no alarm after arrival', (tester) async {

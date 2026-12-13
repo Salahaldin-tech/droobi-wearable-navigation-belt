@@ -1350,14 +1350,10 @@ class _LiveNavigationScreenState extends ConsumerState<LiveNavigationScreen>
   bool get _canRetry =>
       !_starting && _snapshot.state == NavigationState.routeUnavailable;
 
-  /// Starts the same trip again on this screen.
-  void _retryNavigation() {
-    if (_starting) return;
-    setState(() {
-      _errorMessage = null;
-    });
-    _startNavigation();
-  }
+  /// Starts the same trip again on this screen. Goes through the same path
+  /// as Start and Resume, so safety monitoring is switched back on (a failed
+  /// start switches it off); an unsafe phone pauses the retry at once.
+  void _retryNavigation() => _beginNavigation();
 
   Widget _buildRetryButton() {
     return SizedBox(
