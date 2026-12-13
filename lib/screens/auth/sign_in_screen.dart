@@ -101,6 +101,25 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     }
   }
 
+  Future<void> _openForgotPassword() async {
+    if (_isSubmitting) return;
+
+    final email = await showDialog<String>(
+      context: context,
+      builder: (_) => _ForgotPasswordDialog(
+        initialEmail: _emailController.text.trim(),
+      ),
+    );
+
+    // After a reset email was sent, keep the address ready for signing in.
+    if (!mounted || email == null) return;
+    setState(() {
+      _emailController.text = email;
+      _passwordController.clear();
+      _errorMessage = null;
+    });
+  }
+
   void _openSignUp() {
     if (_isSubmitting) return;
 
@@ -152,6 +171,8 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                 Expanded(
                   flex: 28,
                   child: Center(
+                    // Scrolls only when large text does not fit.
+                    child: SingleChildScrollView(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -172,6 +193,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                         ),
                       ],
                     ),
+                    ),
                   ),
                 ),
                 Expanded(
@@ -190,6 +212,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                       if (!_isSubmitting) _submit();
                     },
                     onSignUpTap: _isSubmitting ? null : _openSignUp,
+                    onForgotPassword: _openForgotPassword,
                   ),
                 ),
               ],
@@ -266,8 +289,10 @@ class _Header extends StatelessWidget {
                   child: PageTitle(context.tr('Droobi', 'دروبي')),
                 ),
               ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
+              // Wrap: on narrow phones or with large text, the help button
+              // moves under the subtitle instead of overflowing the header.
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(
                     context.tr('Login', 'تسجيل الدخول'),
@@ -289,11 +314,13 @@ class _Header extends StatelessWidget {
                   'In the form panel below the header, tap the Email field and type your registered email. The Password field is directly below it; tap it and enter your password.',
                   'Inside the Password field, tap the eye icon on the right to show or hide the password. Then tap the Login button below the fields to submit.',
                   'If an error message appears near the form, read it and check the details and internet connection before retrying. To create an account, tap the Sign Up pill in the top-right corner.',
+                  'Forgot your password? Tap Forgot password? below the Password field, enter your email and tap Send reset link. Open the link in the email to choose a new password, then sign in with it.',
                 ],
               tipsAr: [
                   'في لوحة النموذج أسفل العنوان، اضغط حقل البريد الإلكتروني واكتب بريدك المسجل. يوجد حقل كلمة المرور تحته مباشرة؛ اضغطه وأدخل كلمة المرور.',
                   'داخل حقل كلمة المرور، اضغط رمز العين الموجود في الجهة اليسرى لإظهار كلمة المرور أو إخفائها. ثم اضغط زر «دخول» أسفل الحقول للإرسال.',
                   'إذا ظهرت رسالة خطأ قرب النموذج، اقرأها وتحقق من البيانات واتصال الإنترنت قبل إعادة المحاولة. لإنشاء حساب، اضغط زر «إنشاء حساب» أعلى يسار الشاشة.',
+                  'نسيت كلمة المرور؟ اضغط «نسيت كلمة المرور؟» أسفل حقل كلمة المرور، وأدخل بريدك الإلكتروني ثم اضغط «إرسال رابط إعادة التعيين». افتح الرابط في الرسالة لاختيار كلمة مرور جديدة، ثم سجّل الدخول بها.',
                 ],
                   ),
                 ],
@@ -358,6 +385,7 @@ class _LoginPanel extends StatelessWidget {
     required this.onSubmit,
     required this.onPasswordSubmitted,
     required this.onSignUpTap,
+    required this.onForgotPassword,
   });
 
   final TextEditingController emailController;
@@ -369,6 +397,7 @@ class _LoginPanel extends StatelessWidget {
   final VoidCallback? onSubmit;
   final ValueChanged<String> onPasswordSubmitted;
   final VoidCallback? onSignUpTap;
+  final VoidCallback onForgotPassword;
 
   @override
   Widget build(BuildContext context) {
@@ -446,13 +475,7 @@ class _LoginPanel extends StatelessWidget {
             Align(
               alignment: AlignmentDirectional.centerEnd,
               child: TextButton(
-                onPressed: isSubmitting
-                    ? null
-                    : () {
-                        // Forgot-password functionality is not changed
-                        // because there is currently no existing reset
-                        // function in the original SignInScreen.
-                      },
+                onPressed: isSubmitting ? null : onForgotPassword,
                 style: TextButton.styleFrom(
                   foregroundColor: _AuthTheme.loginButton,
                   padding: EdgeInsets.zero,
@@ -572,6 +595,216 @@ class _RoundedField extends StatelessWidget {
             ? null
             : SizedBox(width: 48, height: 48, child: suffixIcon),
         contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// FORGOT PASSWORD
+// Sends a Firebase password reset email. The email links to a page where the
+// user chooses a new password, then signs in here with it.
+// ---------------------------------------------------------------------------
+
+final _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+
+class _ForgotPasswordDialog extends ConsumerStatefulWidget {
+  const _ForgotPasswordDialog({required this.initialEmail});
+
+  final String initialEmail;
+
+  @override
+  ConsumerState<_ForgotPasswordDialog> createState() =>
+      _ForgotPasswordDialogState();
+}
+
+class _ForgotPasswordDialogState extends ConsumerState<_ForgotPasswordDialog> {
+  late final _emailController =
+      TextEditingController(text: widget.initialEmail);
+
+  bool _isSending = false;
+  String? _errorMessage;
+
+  /// The address the reset email was sent to; null until it is sent.
+  String? _sentTo;
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    if (_isSending) return;
+    final email = _emailController.text.trim();
+
+    if (email.isEmpty) {
+      setState(() => _errorMessage = 'Please enter your email address.');
+      return;
+    }
+    if (!_emailPattern.hasMatch(email)) {
+      setState(() => _errorMessage =
+          "That email address doesn't look valid. Please check and try again.");
+      return;
+    }
+
+    setState(() {
+      _isSending = true;
+      _errorMessage = null;
+    });
+
+    try {
+      await ref.read(authServiceProvider).sendPasswordResetEmail(
+            email: email,
+            languageCode: context.isArabic ? 'ar' : 'en',
+          );
+      if (!mounted) return;
+      setState(() => _sentTo = email);
+    } on AuthFailure catch (e) {
+      if (!mounted) return;
+      setState(() => _errorMessage = e.message);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _errorMessage = 'Something went wrong. Please try again.');
+    } finally {
+      if (mounted) setState(() => _isSending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sentTo = _sentTo;
+
+    return AlertDialog(
+      backgroundColor: AppColors.cream,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      title: Semantics(
+        header: true,
+        child: Text(
+          sentTo == null
+              ? context.tr('Reset your password', 'إعادة تعيين كلمة المرور')
+              : context.tr('Check your email', 'تحقق من بريدك الإلكتروني'),
+          style: const TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.w700,
+            color: _AuthTheme.textPrimary,
+          ),
+        ),
+      ),
+      content: SingleChildScrollView(
+        child:
+            sentTo == null ? _buildForm(context) : _buildSent(context, sentTo),
+      ),
+      actions: sentTo == null
+          ? [
+              TextButton(
+                onPressed:
+                    _isSending ? null : () => Navigator.of(context).pop(),
+                style: TextButton.styleFrom(
+                  foregroundColor: _AuthTheme.textPrimary,
+                  minimumSize: const Size(64, 48),
+                ),
+                child: Text(context.tr('Cancel', 'إلغاء')),
+              ),
+              FilledButton(
+                onPressed: _isSending ? null : _send,
+                style: FilledButton.styleFrom(
+                  backgroundColor: _AuthTheme.loginButton,
+                  foregroundColor: AppColors.cream,
+                  minimumSize: const Size(64, 48),
+                ),
+                child: _isSending
+                    ? SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          semanticsLabel: context.tr(
+                            'Sending reset link',
+                            'جارٍ إرسال رابط إعادة التعيين',
+                          ),
+                          valueColor: const AlwaysStoppedAnimation<Color>(
+                              AppColors.cream),
+                        ),
+                      )
+                    : Text(context.tr(
+                        'Send reset link', 'إرسال رابط إعادة التعيين')),
+              ),
+            ]
+          : [
+              FilledButton(
+                onPressed: () => Navigator.of(context).pop(sentTo),
+                style: FilledButton.styleFrom(
+                  backgroundColor: _AuthTheme.loginButton,
+                  foregroundColor: AppColors.cream,
+                  minimumSize: const Size(64, 48),
+                ),
+                child: Text(
+                    context.tr('Back to sign in', 'العودة إلى تسجيل الدخول')),
+              ),
+            ],
+    );
+  }
+
+  Widget _buildForm(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          context.tr(
+            'Enter the email you use to sign in. We will send you a link to choose a new password.',
+            'أدخل البريد الإلكتروني الذي تستخدمه لتسجيل الدخول، وسنرسل لك رابطًا لاختيار كلمة مرور جديدة.',
+          ),
+          style: const TextStyle(
+            fontSize: 15,
+            height: 1.45,
+            color: _AuthTheme.textSecondary,
+          ),
+        ),
+        const SizedBox(height: 16),
+        Semantics(
+          label: context.tr('Email', 'البريد الإلكتروني'),
+          child: _RoundedField(
+            controller: _emailController,
+            hintText: context.tr('Email', 'البريد الإلكتروني'),
+            enabled: !_isSending,
+            keyboardType: TextInputType.emailAddress,
+            textInputAction: TextInputAction.send,
+            onSubmitted: (_) => _send(),
+          ),
+        ),
+        if (_errorMessage != null) ...[
+          const SizedBox(height: 10),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              context.localizeMessage(_errorMessage!),
+              style: const TextStyle(color: _AuthTheme.error, fontSize: 13),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildSent(BuildContext context, String email) {
+    return Semantics(
+      liveRegion: true,
+      child: Text(
+        context.tr(
+          'If an account exists for $email, we sent it a link to reset your password. '
+              'Open the link, choose a new password, then sign in with it. '
+              "If you don't see the email, check your spam folder.",
+          'إذا كان هناك حساب مسجّل بالبريد $email، فقد أرسلنا إليه رابطًا لإعادة تعيين كلمة المرور. '
+              'افتح الرابط واختر كلمة مرور جديدة، ثم سجّل الدخول بها. '
+              'إذا لم تجد الرسالة، فتحقق من مجلد الرسائل غير المرغوب فيها.',
+        ),
+        style: const TextStyle(
+          fontSize: 15,
+          height: 1.45,
+          color: _AuthTheme.textSecondary,
+        ),
       ),
     );
   }

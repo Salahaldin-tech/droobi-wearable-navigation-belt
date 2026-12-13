@@ -77,6 +77,9 @@ abstract final class ServiceMessages {
         'كلمة المرور ضعيفة جدًا. يرجى اختيار كلمة مرور أقوى.',
     'Email or password is incorrect. Please try again.':
         'البريد الإلكتروني أو كلمة المرور غير صحيحة. يرجى المحاولة مرة أخرى.',
+    'Please enter your email address.': 'يرجى إدخال بريدك الإلكتروني.',
+    'Too many attempts. Please wait a few minutes and try again.':
+        'محاولات كثيرة جدًا. يرجى الانتظار بضع دقائق ثم المحاولة مرة أخرى.',
     'Network error. Please check your connection and try again.':
         'حدث خطأ في الشبكة. يرجى التحقق من اتصالك بالإنترنت والمحاولة مرة أخرى.',
     'Something went wrong. Please try again.':

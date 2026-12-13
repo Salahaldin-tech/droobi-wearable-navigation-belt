@@ -125,6 +125,23 @@ class FirebaseAuthService implements AuthService {
   @override
   Future<void> signOut() => _auth.signOut();
 
+  @override
+  Future<void> sendPasswordResetEmail({
+    required String email,
+    String? languageCode,
+  }) async {
+    try {
+      if (languageCode != null) {
+        await _auth.setLanguageCode(languageCode);
+      }
+      await _auth.sendPasswordResetEmail(email: email);
+    } on fb.FirebaseAuthException catch (e) {
+      // Do not reveal whether an account exists for this address.
+      if (e.code == 'user-not-found') return;
+      throw _mapAuthException(e);
+    }
+  }
+
   AuthFailure _mapAuthException(
     fb.FirebaseAuthException e,
   ) {
@@ -153,6 +170,18 @@ class FirebaseAuthService implements AuthService {
         return const AuthFailure(
           AuthErrorType.wrongCredentials,
           'Email or password is incorrect. Please try again.',
+        );
+
+      case 'missing-email':
+        return const AuthFailure(
+          AuthErrorType.invalidEmail,
+          'Please enter your email address.',
+        );
+
+      case 'too-many-requests':
+        return const AuthFailure(
+          AuthErrorType.tooManyRequests,
+          'Too many attempts. Please wait a few minutes and try again.',
         );
 
       case 'network-request-failed':

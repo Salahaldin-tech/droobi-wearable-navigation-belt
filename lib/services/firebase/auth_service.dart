@@ -11,6 +11,7 @@ enum AuthErrorType {
   emailAlreadyInUse,
   weakPassword,
   wrongCredentials,
+  tooManyRequests,
   networkError,
   unknown,
 }
@@ -53,4 +54,15 @@ abstract class AuthService {
   });
 
   Future<void> signOut();
+
+  /// Sends a password reset email to [email]. The email contains a link to
+  /// a page where the user chooses a new password, then signs in with it.
+  ///
+  /// [languageCode] (for example "ar" or "en") selects the email's language.
+  /// For privacy this completes normally even when no account uses [email],
+  /// so the screen never reveals which addresses are registered.
+  Future<void> sendPasswordResetEmail({
+    required String email,
+    String? languageCode,
+  });
 }
