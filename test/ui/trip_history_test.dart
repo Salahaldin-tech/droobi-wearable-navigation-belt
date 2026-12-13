@@ -92,6 +92,7 @@ List<Override> _overrides(
       beltNavigationBridgeProvider.overrideWithValue(FakeBeltBridge()),
       destinationSearchServiceProvider.overrideWithValue(_OneResultSearch()),
       if (auth != null) authServiceProvider.overrideWithValue(auth),
+      ...safetyReadyOverrides(),
     ];
 
 Future<void> _settle(WidgetTester tester) async {

@@ -101,6 +101,7 @@ List<Override> _flowOverrides() => [
           .overrideWithValue(FakeNavigationService(_snapshot())),
       beltNavigationBridgeProvider.overrideWithValue(FakeBeltBridge()),
       destinationSearchServiceProvider.overrideWithValue(_OneResultSearch()),
+      ...safetyReadyOverrides(),
     ];
 
 void main() {

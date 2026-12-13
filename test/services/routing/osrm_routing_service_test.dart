@@ -1,5 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:droobi/l10n/l10n.dart';
 import 'package:droobi/models/lat_lon.dart';
 import 'package:droobi/services/routing/osrm_routing_service.dart';
 import 'package:droobi/services/routing/routing_service.dart';
@@ -148,4 +151,92 @@ void main() {
       throwsA(isA<RoutingFailure>()),
     );
   });
+
+  group('request failures get a message matching their cause', () {
+    OsrmRoutingService failingWith(Object error) => OsrmRoutingService(
+          baseUrl: 'http://campus.test:5001/',
+          requireWalkingMode: true,
+          httpClient: MockClient((_) async => throw error),
+        );
+
+    Future<void> expectMessage(Object error, String message) => expectLater(
+          failingWith(error)
+              .computeRoute(origin: _origin, destination: _destination),
+          throwsA(isA<RoutingFailure>()
+              .having((f) => f.message, 'message', message)
+              .having((f) => f.type, 'type', RoutingErrorType.networkError)),
+        );
+
+    test('no internet / DNS failure', () async {
+      await expectMessage(
+        const SocketException('Failed host lookup: campus.test'),
+        OsrmRoutingService.networkErrorMessage,
+      );
+    });
+
+    test('socket errors wrapped by package:http stay network errors',
+        () async {
+      // IOClient rethrows SocketException as a ClientException that also
+      // implements SocketException; it must not become "connection lost".
+      await expectMessage(
+        _WrappedSocketException(),
+        OsrmRoutingService.networkErrorMessage,
+      );
+    });
+
+    test('server did not answer in time', () async {
+      await expectMessage(
+        TimeoutException('no response', OsrmRoutingService.requestTimeout),
+        OsrmRoutingService.timeoutMessage,
+      );
+    });
+
+    test('HTTPS handshake failed', () async {
+      await expectMessage(
+        const HandshakeException('CERTIFICATE_VERIFY_FAILED'),
+        OsrmRoutingService.secureConnectionMessage,
+      );
+    });
+
+    test('connection closed before the response arrived', () async {
+      await expectMessage(
+        http.ClientException(
+            'Connection closed before full header was received'),
+        OsrmRoutingService.connectionLostMessage,
+      );
+    });
+
+    test('any other exception keeps the general message', () async {
+      await expectMessage(
+        const FormatException('unexpected'),
+        OsrmRoutingService.unreachableMessage,
+      );
+    });
+
+    test('every message has an Arabic translation', () {
+      for (final message in [
+        OsrmRoutingService.networkErrorMessage,
+        OsrmRoutingService.timeoutMessage,
+        OsrmRoutingService.secureConnectionMessage,
+        OsrmRoutingService.connectionLostMessage,
+        OsrmRoutingService.unreachableMessage,
+      ]) {
+        expect(ServiceMessages.arabic(message), isNotNull, reason: message);
+      }
+    });
+  });
+}
+
+class _WrappedSocketException extends http.ClientException
+    implements SocketException {
+  _WrappedSocketException() : super('Connection refused');
+
+  @override
+  OSError? get osError => null;
+
+  @override
+  InternetAddress? get address => null;
+
+  @override
+  int? get port => null;
 }
