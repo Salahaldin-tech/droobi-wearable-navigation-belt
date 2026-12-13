@@ -17,11 +17,15 @@ import 'package:droobi/services/ble/belt_navigation_bridge.dart';
 import 'package:droobi/services/navigation/navigation_service.dart';
 import 'package:droobi/state/belt_connection_notifier.dart';
 import 'package:droobi/state/navigation_notifier.dart';
+import 'package:droobi/state/navigation_safety_notifier.dart';
+import 'package:droobi/services/safety/navigation_safety_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../services/safety/safety_fakes.dart';
 
 /// Phone sizes (logical pixels) used by the layout tests, from a small
 /// 5" Android phone up to a large 6.7" device.
@@ -195,4 +199,18 @@ List<Override> navigationOverrides(NavigationSnapshot snapshot) => [
           .overrideWithValue(FakeNavigationService(snapshot)),
       beltConnectionServiceProvider.overrideWithValue(FakeBeltService()),
       beltNavigationBridgeProvider.overrideWithValue(FakeBeltBridge()),
+      ...safetyReadyOverrides(),
+    ];
+
+/// Navigation safety with the phone and belt ready, so the navigation
+/// screen starts guiding straight away, as on a ready device. Speech and
+/// vibration alerts are recorded instead of played.
+List<Override> safetyReadyOverrides() => [
+      navigationSafetyProvider.overrideWith(
+        (ref) => NavigationSafetyController(
+          readiness: FakeDeviceReadiness(),
+          belt: FakeSafetyBelt(),
+        ),
+      ),
+      safetyAlerterProvider.overrideWithValue(RecordingSafetyAlerter()),
     ];

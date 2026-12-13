@@ -11,14 +11,20 @@ import '../../models/completed_trip.dart';
 import '../../models/lat_lon.dart';
 import '../../models/navigation_direction.dart';
 import '../../services/navigation/navigation_service.dart';
+import '../../services/safety/navigation_safety_controller.dart';
+import '../../services/safety/safety_requirement.dart';
 import '../../widgets/page_header.dart';
 import '../../widgets/page_help_button.dart';
 import '../../state/belt_connection_notifier.dart';
 import '../../state/navigation_notifier.dart';
+import '../../state/navigation_safety_notifier.dart';
 import '../../state/trip_history_notifier.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../l10n/l10n.dart';
+import 'safety/safety_alert_dialog.dart';
+import 'safety/safety_checklist_panel.dart';
+import 'safety/safety_copy.dart';
 
 class LiveNavigationScreen extends ConsumerStatefulWidget {
   const LiveNavigationScreen({
@@ -60,8 +66,8 @@ abstract final class _NavColors {
   static final warning = AppColors.brown.shade900;
 }
 
-class _LiveNavigationScreenState
-    extends ConsumerState<LiveNavigationScreen> {
+class _LiveNavigationScreenState extends ConsumerState<LiveNavigationScreen>
+    with WidgetsBindingObserver {
   StreamSubscription<NavigationSnapshot>? _navigationSubscription;
 
   NavigationSnapshot _snapshot = const NavigationSnapshot(
@@ -70,6 +76,11 @@ class _LiveNavigationScreenState
 
   bool _starting = false;
   String? _errorMessage;
+
+  // Navigation safety. Navigation starts only once the safety check passes
+  // (or the user resumes after a pause); until then the checklist is shown.
+  bool _navigationRequested = false;
+  bool _safetyBusy = false;
 
   // Trip history (display/record only; no effect on navigation). A trip is
   // saved once per screen session, and only when this session was actively
@@ -81,10 +92,112 @@ class _LiveNavigationScreenState
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _startNavigation();
+      _runInitialSafetyCheck();
     });
+  }
+
+  /// Coming back from the system settings: check again, so a setting the
+  /// user just fixed is picked up without an extra tap.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      ref.read(navigationSafetyProvider.notifier).refresh();
+    }
+  }
+
+  // ===========================================================================
+  // NAVIGATION SAFETY
+  // ===========================================================================
+
+  Future<void> _runInitialSafetyCheck() async {
+    await ref.read(navigationSafetyProvider.notifier).refresh();
+    if (!mounted) return;
+
+    final safety = ref.read(navigationSafetyProvider);
+    final issue = safety.firstIssue;
+    if (issue == null) {
+      _beginNavigation();
+      return;
+    }
+    _alert(
+      SafetyCopy.of(context)
+          .beforeStartAnnouncement(issue, safety.statusOf(issue)),
+      urgent: false,
+    );
+  }
+
+  /// Starts navigation, or restarts it after a safety pause, and watches
+  /// for hazards from now on.
+  void _beginNavigation() {
+    if (_starting) return;
+    setState(() {
+      _navigationRequested = true;
+      _errorMessage = null;
+    });
+    ref.read(navigationSafetyProvider.notifier).startMonitoring();
+    _startNavigation();
+  }
+
+  void _onSafetyChanged(
+    NavigationSafetyState? previous,
+    NavigationSafetyState next,
+  ) {
+    final copy = SafetyCopy.of(context);
+    final hazard = next.pausedBy;
+    if (hazard != null && previous?.pausedBy == null) {
+      _pauseForHazard(hazard, next.statusOf(hazard));
+      return;
+    }
+    if (next.isPaused && next.isReady && !(previous?.isReady ?? false)) {
+      _alert(copy.readyAgainAnnouncement, urgent: false);
+    }
+    if (next.gpsSignalLost && !(previous?.gpsSignalLost ?? false)) {
+      _alert(copy.gpsSignalLostAnnouncement, urgent: false);
+    }
+  }
+
+  Future<void> _pauseForHazard(
+    SafetyRequirement hazard,
+    RequirementStatus status,
+  ) async {
+    // Stop guidance first: the belt receives STOP instead of a direction
+    // that may no longer be valid.
+    unawaited(ref.read(navigationServiceProvider).stop());
+    _alert(SafetyCopy.of(context).pausedAnnouncement(hazard));
+
+    final fix = await showSafetyAlertDialog(
+      context,
+      requirement: hazard,
+      status: status,
+    );
+    if (fix && mounted) await _resolveSafety(hazard);
+  }
+
+  Future<void> _resolveSafety(SafetyRequirement requirement) =>
+      _whileSafetyBusy(
+        () => ref.read(navigationSafetyProvider.notifier).resolve(requirement),
+      );
+
+  Future<void> _recheckSafety() => _whileSafetyBusy(
+        () => ref.read(navigationSafetyProvider.notifier).refresh(),
+      );
+
+  void _skipBelt() => ref.read(navigationSafetyProvider.notifier).skipBelt();
+
+  Future<void> _whileSafetyBusy(Future<void> Function() action) async {
+    setState(() => _safetyBusy = true);
+    try {
+      await action();
+    } finally {
+      if (mounted) setState(() => _safetyBusy = false);
+    }
+  }
+
+  void _alert(String message, {bool urgent = true}) {
+    unawaited(ref.read(safetyAlerterProvider).alert(message, urgent: urgent));
   }
 
   Future<void> _startNavigation() async {
@@ -105,6 +218,10 @@ class _LiveNavigationScreenState
         if (!mounted) {
           return;
         }
+
+        ref
+            .read(navigationSafetyProvider.notifier)
+            .reportNavigationState(snapshot.state);
 
         setState(() {
           _snapshot = snapshot;
@@ -360,6 +477,14 @@ class _LiveNavigationScreenState
   @override
   Widget build(BuildContext context) {
     ref.watch(beltNavigationBridgeProvider);
+    final safety = ref.watch(navigationSafetyProvider);
+    ref.listen<NavigationSafetyState>(
+      navigationSafetyProvider,
+      _onSafetyChanged,
+    );
+    // The safety checklist has its own belt row, so the belt bar is hidden
+    // while it is shown, leaving room for its buttons.
+    final showsSafetyChecklist = !_navigationRequested || safety.isPaused;
 
     final direction = _snapshot.direction;
 
@@ -409,12 +534,14 @@ class _LiveNavigationScreenState
                 'Below it, the belt bar tells you whether belt vibration guidance is available.',
                 'In the middle, follow the large arrow and the instruction under it. If you leave the route, a warning appears in the trip card.',
                 'At the bottom, tap Stop navigation to stop before arrival. When you arrive, the button changes to Done; tap it to finish.',
+                'Before starting, Droobi checks location, Bluetooth and the belt, and shows one step at a time to fix anything missing. If location, Bluetooth or the belt is lost on the way, navigation pauses, the phone vibrates and speaks, and you can resume once it is fixed.',
               ],
               tipsAr: [
                 'في الأعلى، تعرض بطاقة الرحلة الوجهة والمسافة المتبقية تقريبًا ووقت المشي المتوقع. يُحسب وقت المشي على أساس سرعة هادئة تقارب 0.9 م/ث، وهي سرعة معتادة عند المشي بالعصا البيضاء، لذلك فهو تقديري.',
                 'أسفلها، يوضح شريط الحزام ما إذا كان الإرشاد بالاهتزاز متاحًا.',
                 'في المنتصف، اتبع السهم الكبير والتعليمات أسفله. إذا خرجت عن المسار يظهر تنبيه في بطاقة الرحلة.',
                 'في الأسفل، اضغط «إيقاف الملاحة» للتوقف قبل الوصول. عند الوصول يتغير الزر إلى «تم»؛ اضغطه للإنهاء.',
+                'قبل البدء، يفحص دروبي الموقع والبلوتوث والحزام، ويعرض خطوة واحدة في كل مرة لإصلاح أي نقص. إذا فُقد الموقع أو البلوتوث أو الحزام أثناء الطريق، تتوقف الملاحة مؤقتًا ويهتز الهاتف وينطق تنبيهًا، ويمكنك الاستئناف بعد الإصلاح.',
               ],
               color: AppColors.brown,
             ),
@@ -439,13 +566,15 @@ class _LiveNavigationScreenState
                     slivers: [
                       SliverToBoxAdapter(child: _buildTripCard()),
                       const SliverToBoxAdapter(child: SizedBox(height: 6)),
-                      SliverToBoxAdapter(
-                        child: _buildBeltConnectionCard(
-                          ref.watch(beltConnectionStateProvider).asData?.value ??
-                              ref.read(beltConnectionServiceProvider).currentState,
+                      if (!showsSafetyChecklist) ...[
+                        SliverToBoxAdapter(
+                          child: _buildBeltConnectionCard(
+                            ref.watch(beltConnectionStateProvider).asData?.value ??
+                                ref.read(beltConnectionServiceProvider).currentState,
+                          ),
                         ),
-                      ),
-                      const SliverToBoxAdapter(child: SizedBox(height: 4)),
+                        const SliverToBoxAdapter(child: SizedBox(height: 4)),
+                      ],
                       SliverLayoutBuilder(
                         builder: (context, constraints) {
                           // Height left for the guidance when scrolled to
@@ -462,6 +591,7 @@ class _LiveNavigationScreenState
                               ),
                               child: Center(
                                 child: _buildNavigationContent(
+                                  safety: safety,
                                   direction: direction,
                                   isArrived: isArrived,
                                   isNavigating: isNavigating,
@@ -492,8 +622,15 @@ class _LiveNavigationScreenState
   // TRIP CARD: status, destination, distance left, walking time
   // ===========================================================================
 
+  String _tripStatusText() {
+    final copy = SafetyCopy.of(context);
+    if (ref.read(navigationSafetyProvider).isPaused) return copy.pausedPill;
+    if (!_navigationRequested) return copy.statusPill;
+    return _stateText(_snapshot.state);
+  }
+
   Widget _buildTripCard() {
-    final state = _stateText(_snapshot.state);
+    final state = _tripStatusText();
     final distance = _approxDistanceText();
     final time = _walkingTimeText();
     final offRoute = _snapshot.isOffRoute &&
@@ -877,12 +1014,30 @@ class _LiveNavigationScreenState
   // ===========================================================================
 
   Widget _buildNavigationContent({
+    required NavigationSafetyState safety,
     required NavigationDirection? direction,
     required bool isArrived,
     required bool isNavigating,
     required bool isStarting,
     required double availableHeight,
   }) {
+    if (!_navigationRequested && !safety.checked) {
+      return _buildLoadingState(
+        label: SafetyCopy.of(context).checkingTitle,
+      );
+    }
+
+    if (!_navigationRequested || safety.isPaused) {
+      return SafetyChecklistPanel(
+        safety: safety,
+        busy: _safetyBusy || _starting,
+        onResolve: _resolveSafety,
+        onSkipBelt: _skipBelt,
+        onRecheck: _recheckSafety,
+        onStart: _beginNavigation,
+      );
+    }
+
     if (_errorMessage != null &&
         _snapshot.state != NavigationState.navigating) {
       return _buildErrorState();
@@ -1087,7 +1242,7 @@ class _LiveNavigationScreenState
     );
   }
 
-  Widget _buildLoadingState() {
+  Widget _buildLoadingState({String? label}) {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -1101,7 +1256,7 @@ class _LiveNavigationScreenState
         ),
         const SizedBox(height: 16),
         Text(
-          _stateText(_snapshot.state),
+          label ?? _stateText(_snapshot.state),
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 17,
@@ -1268,6 +1423,7 @@ class _LiveNavigationScreenState
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _navigationSubscription?.cancel();
     super.dispose();
   }

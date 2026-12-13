@@ -58,8 +58,8 @@ class SafetyChecklistPanel extends StatelessWidget {
         children: [
           _Header(safety: safety, copy: copy),
           const SizedBox(height: 16),
-          _ChecklistCard(safety: safety, copy: copy),
-          const SizedBox(height: 16),
+          // The next step comes first, so it is reached without scrolling;
+          // the full checklist below is the overview.
           if (nextAction != null)
             _PanelButton(
               label: nextAction,
@@ -88,8 +88,10 @@ class SafetyChecklistPanel extends StatelessWidget {
               icon: Icons.play_arrow_rounded,
               onPressed: busy ? null : onStart,
               filled: true,
-            )
-          else ...[
+            ),
+          const SizedBox(height: 16),
+          _ChecklistCard(safety: safety, copy: copy),
+          if (!safety.isReady) ...[
             const SizedBox(height: 4),
             TextButton.icon(
               onPressed: busy ? null : onRecheck,
