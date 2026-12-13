@@ -1112,44 +1112,63 @@ class _LiveNavigationScreenState extends ConsumerState<LiveNavigationScreen>
         .clamp(96.0, maxByWidth < 96 ? 96.0 : maxByWidth)
         .toDouble();
 
+    // Screen readers get the heading, arrow and direction as one item,
+    // e.g. "Next direction: left". It is not a live region: without the
+    // belt the direction is already spoken, and a second voice would talk
+    // over it on every change.
+    final directionLabel = isNavigating
+        ? '${context.tr('Next direction', 'الاتجاه التالي')}: '
+            '${_spokenDirectionText(direction)}'
+        : context.tr('Waiting to start', 'بانتظار بدء الملاحة');
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Text(
-          isNavigating
-              ? context.tr('NEXT DIRECTION', 'الاتجاه التالي')
-              : context.tr('WAITING TO START', 'بانتظار بدء الملاحة'),
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w800,
-            letterSpacing: context.letterSpacing(1.6),
-            color: _NavColors.textMuted,
-          ),
-        ),
-        SizedBox(height: gap),
-        // Direction arrow: unchanged from the previous design (same circle,
-        // colors, size formula, icons and transition).
-        _buildDirectionArrow(
-          direction: direction,
-          icon: icon,
-          circleSize: circleSize,
-        ),
-        SizedBox(height: gap),
-        AnimatedSwitcher(
-          duration: const Duration(
-            milliseconds: 250,
-          ),
-          child: Text(
-            text,
-            key: ValueKey(text),
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  fontSize: 30,
+        Semantics(
+          container: true,
+          label: directionLabel,
+          excludeSemantics: true,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                isNavigating
+                    ? context.tr('NEXT DIRECTION', 'الاتجاه التالي')
+                    : context.tr('WAITING TO START', 'بانتظار بدء الملاحة'),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13,
                   fontWeight: FontWeight.w800,
-                  color: _NavColors.textStrong,
+                  letterSpacing: context.letterSpacing(1.6),
+                  color: _NavColors.textMuted,
                 ),
+              ),
+              SizedBox(height: gap),
+              // Direction arrow: unchanged from the previous design (same circle,
+              // colors, size formula, icons and transition).
+              _buildDirectionArrow(
+                direction: direction,
+                icon: icon,
+                circleSize: circleSize,
+              ),
+              SizedBox(height: gap),
+              AnimatedSwitcher(
+                duration: const Duration(
+                  milliseconds: 250,
+                ),
+                child: Text(
+                  text,
+                  key: ValueKey(text),
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontSize: 30,
+                        fontWeight: FontWeight.w800,
+                        color: _NavColors.textStrong,
+                      ),
+                ),
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 12),

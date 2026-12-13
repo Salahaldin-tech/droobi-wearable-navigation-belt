@@ -498,4 +498,25 @@ void main() {
     expect(find.text('RIGHT'), findsOneWidget);
     expect(rig.speech.spoken, isEmpty);
   });
+
+  testWidgets('TalkBack reads the current direction as one item',
+      (tester) async {
+    final semantics = tester.ensureSemantics();
+    final rig = _Rig();
+    await _open(tester, rig);
+    expect(find.bySemanticsLabel('Next direction: forward'), findsOneWidget);
+
+    rig.navigation.emit(_towards(NavigationDirection.backLeft));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.bySemanticsLabel('Next direction: back left'), findsOneWidget);
+    expect(find.bySemanticsLabel('Next direction: forward'), findsNothing);
+    semantics.dispose();
+  });
+
+  testWidgets('TalkBack reads the direction in Arabic', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await _open(tester, _Rig(), AppLanguage.arabic);
+    expect(find.bySemanticsLabel('الاتجاه التالي: إلى الأمام'), findsOneWidget);
+    semantics.dispose();
+  });
 }
