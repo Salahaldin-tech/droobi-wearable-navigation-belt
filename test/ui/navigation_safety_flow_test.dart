@@ -6,12 +6,15 @@ import 'package:droobi/models/lat_lon.dart';
 import 'package:droobi/models/navigation_direction.dart';
 import 'package:droobi/models/route_result.dart';
 import 'package:droobi/screens/navigation/live_navigation_screen.dart';
+import 'package:droobi/services/accessibility/feedback_service.dart';
 import 'package:droobi/services/navigation/navigation_service.dart';
 import 'package:droobi/services/safety/device_readiness_service.dart';
 import 'package:droobi/services/safety/navigation_safety_controller.dart';
 import 'package:droobi/state/belt_connection_notifier.dart';
 import 'package:droobi/state/navigation_notifier.dart';
 import 'package:droobi/state/navigation_safety_notifier.dart';
+import 'package:droobi/state/voice_command_notifier.dart'
+    show feedbackServiceProvider;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -35,6 +38,22 @@ const _navigating = NavigationSnapshot(
     durationSeconds: 120,
   ),
 );
+
+/// A navigation update showing [direction] (null: still calculating).
+NavigationSnapshot _towards(
+  NavigationDirection? direction, {
+  NavigationState state = NavigationState.navigating,
+}) =>
+    NavigationSnapshot(
+      state: state,
+      accuracyMeters: 5,
+      distanceFromRouteMeters: 1,
+      heading: 0,
+      relativeAngle: 0,
+      direction: direction,
+      remainingMeters: 150,
+      route: _navigating.route,
+    );
 
 /// Records starts and stops; emits what the real service would.
 class _CountingNavigation implements NavigationService {
@@ -90,6 +109,7 @@ class _Rig {
   final FakeSafetyBelt belt;
   final navigation = _CountingNavigation();
   final alerter = RecordingSafetyAlerter();
+  final speech = RecordingFeedbackService();
 
   Widget app(AppLanguage language) => localizedApp(
         language: language,
@@ -102,6 +122,7 @@ class _Rig {
                 NavigationSafetyController(readiness: readiness, belt: belt),
           ),
           safetyAlerterProvider.overrideWithValue(alerter),
+          feedbackServiceProvider.overrideWithValue(speech),
         ],
         home: const LiveNavigationScreen(
           destination: LatLon(latitude: 32.42, longitude: 35.34),
@@ -110,11 +131,15 @@ class _Rig {
         ),
       );
 
-  List<String> get urgentAlerts =>
-      [for (final (message, urgent) in alerter.alerts) if (urgent) message];
+  List<String> get urgentAlerts => [
+        for (final (message, urgent) in alerter.alerts)
+          if (urgent) message
+      ];
 
-  List<String> get gentleAlerts =>
-      [for (final (message, urgent) in alerter.alerts) if (!urgent) message];
+  List<String> get gentleAlerts => [
+        for (final (message, urgent) in alerter.alerts)
+          if (!urgent) message
+      ];
 }
 
 Future<void> _open(WidgetTester tester, _Rig rig,
@@ -160,8 +185,7 @@ void main() {
     expect(rig.alerter.alerts, isEmpty);
   });
 
-  testWidgets('location off: nothing starts until it is fixed',
-      (tester) async {
+  testWidgets('location off: nothing starts until it is fixed', (tester) async {
     final rig = _Rig(readiness: FakeDeviceReadiness(locationOn: false));
     await _open(tester, rig);
 
@@ -202,8 +226,7 @@ void main() {
     expect(find.text('Ready to go'), findsOneWidget);
   });
 
-  testWidgets(
-      'a hazard pauses navigation, alerts, and resumes when fixed',
+  testWidgets('a hazard pauses navigation, alerts, and resumes when fixed',
       (tester) async {
     final rig = _Rig();
     await _open(tester, rig);
@@ -255,8 +278,7 @@ void main() {
     expect(find.text('Connecting…'), findsOneWidget);
   });
 
-  testWidgets('returning from settings re-checks permissions',
-      (tester) async {
+  testWidgets('returning from settings re-checks permissions', (tester) async {
     final rig = _Rig();
     await _open(tester, rig);
     rig.readiness.location = PermissionState.denied;
@@ -329,5 +351,151 @@ void main() {
       Directionality.of(tester.element(find.text('استئناف الملاحة'))),
       TextDirection.rtl,
     );
+  });
+
+  group('without the belt the phone speaks the directions', () {
+    Future<_Rig> startWithoutBelt(WidgetTester tester,
+        [AppLanguage language = AppLanguage.english]) async {
+      final rig = _Rig(belt: BeltConnectionState.disconnected);
+      await _open(tester, rig, language);
+      await _tap(
+        tester,
+        language == AppLanguage.english
+            ? 'Continue without the belt'
+            : 'المتابعة بدون الحزام',
+      );
+      await _tap(
+        tester,
+        language == AppLanguage.english ? 'Start navigation' : 'ابدأ الملاحة',
+      );
+      expect(rig.navigation.starts, 1);
+      return rig;
+    }
+
+    Future<void> show(
+        WidgetTester tester, _Rig rig, NavigationSnapshot s) async {
+      rig.navigation.emit(s);
+      await tester.pump(); // deliver the update
+      await tester.pump(); // draw it
+    }
+
+    testWidgets('the initial direction is spoken twice', (tester) async {
+      final rig = await startWithoutBelt(tester);
+      expect(find.text('FORWARD'), findsOneWidget);
+      expect(
+          rig.speech.spoken, [('forward. forward.', AnnouncementPriority.low)]);
+    });
+
+    testWidgets('each new direction is spoken twice', (tester) async {
+      final rig = await startWithoutBelt(tester);
+      await show(tester, rig, _towards(NavigationDirection.left));
+      await show(tester, rig, _towards(NavigationDirection.forwardRight));
+      expect(find.text('FORWARD RIGHT'), findsOneWidget);
+      expect(rig.speech.messages, [
+        'forward. forward.',
+        'left. left.',
+        'forward right. forward right.',
+      ]);
+    });
+
+    testWidgets('GPS updates with the same direction stay silent',
+        (tester) async {
+      final rig = await startWithoutBelt(tester);
+      for (var i = 0; i < 15; i++) {
+        await show(tester, rig, _towards(NavigationDirection.forward));
+      }
+      expect(rig.speech.messages, ['forward. forward.']);
+    });
+
+    testWidgets('the same direction after a gap is not repeated',
+        (tester) async {
+      final rig = await startWithoutBelt(tester);
+      await show(tester, rig, _towards(NavigationDirection.left));
+      // Signal lost, then still calculating, then the same direction.
+      await show(
+          tester, rig, _towards(null, state: NavigationState.gpsUnavailable));
+      await show(tester, rig, _towards(null));
+      await show(tester, rig, _towards(NavigationDirection.left));
+      expect(rig.speech.messages, ['forward. forward.', 'left. left.']);
+    });
+
+    testWidgets('slow speech never holds back navigation updates',
+        (tester) async {
+      final rig = _Rig(belt: BeltConnectionState.disconnected);
+      rig.speech.holdSpeech = true; // the engine never finishes speaking
+      await _open(tester, rig);
+      await _tap(tester, 'Continue without the belt');
+      await _tap(tester, 'Start navigation');
+
+      await show(tester, rig, _towards(NavigationDirection.left));
+      expect(find.text('LEFT'), findsOneWidget);
+      await show(tester, rig, _towards(NavigationDirection.right));
+      expect(find.text('RIGHT'), findsOneWidget);
+      expect(rig.speech.messages,
+          ['forward. forward.', 'left. left.', 'right. right.']);
+
+      // The trip still finishes normally while speech is pending.
+      await show(
+          tester,
+          rig,
+          const NavigationSnapshot(
+            state: NavigationState.arrived,
+            remainingMeters: 0,
+          ));
+      expect(find.text('You have arrived'), findsWidgets);
+      rig.speech.finishSpeech();
+    });
+
+    testWidgets('safety alerts keep priority; resuming announces again',
+        (tester) async {
+      final rig = await startWithoutBelt(tester);
+      rig.readiness.switchLocation(false);
+      await _settle(tester);
+
+      // The pause alert goes out as urgent (high priority); directions are
+      // only ever spoken at low priority, so they cannot talk over it.
+      expect(rig.urgentAlerts.length, 1);
+      expect(rig.navigation.stops, 1);
+      expect(rig.speech.spoken.map((s) => s.$2).toSet(),
+          {AnnouncementPriority.low});
+      expect(rig.speech.messages, ['forward. forward.']);
+
+      await _tapInDialog(tester, 'Not now');
+      rig.readiness.switchLocation(true);
+      await _settle(tester);
+      await _tap(tester, 'Resume navigation');
+      expect(rig.navigation.starts, 2);
+      expect(rig.speech.messages, ['forward. forward.', 'forward. forward.']);
+    });
+
+    testWidgets('once the belt connects, directions are no longer spoken',
+        (tester) async {
+      final rig = await startWithoutBelt(tester);
+      rig.belt.emit(BeltConnectionState.connected);
+      await _settle(tester);
+      await show(tester, rig, _towards(NavigationDirection.left));
+      expect(rig.speech.messages, ['forward. forward.']);
+    });
+
+    testWidgets('Arabic: the direction is spoken in Arabic', (tester) async {
+      final rig = await startWithoutBelt(tester, AppLanguage.arabic);
+      await show(tester, rig, _towards(NavigationDirection.left));
+      expect(
+          rig.speech.messages, ['إلى الأمام. إلى الأمام.', 'يسارًا. يسارًا.']);
+    });
+  });
+
+  testWidgets('with the belt, directions are not spoken', (tester) async {
+    final rig = _Rig();
+    await _open(tester, rig);
+    expect(rig.navigation.starts, 1);
+    rig.navigation.emit(_towards(NavigationDirection.left));
+    await tester.pump();
+    await tester.pump();
+    rig.navigation.emit(_towards(NavigationDirection.right));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('RIGHT'), findsOneWidget);
+    expect(rig.speech.spoken, isEmpty);
   });
 }

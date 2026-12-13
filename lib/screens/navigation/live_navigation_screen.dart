@@ -10,6 +10,7 @@ import '../../core/navigation/walking_estimate.dart';
 import '../../models/completed_trip.dart';
 import '../../models/lat_lon.dart';
 import '../../models/navigation_direction.dart';
+import '../../services/guidance/spoken_direction_announcer.dart';
 import '../../services/navigation/navigation_service.dart';
 import '../../services/safety/navigation_safety_controller.dart';
 import '../../services/safety/safety_requirement.dart';
@@ -19,6 +20,7 @@ import '../../state/belt_connection_notifier.dart';
 import '../../state/navigation_notifier.dart';
 import '../../state/navigation_safety_notifier.dart';
 import '../../state/trip_history_notifier.dart';
+import '../../state/voice_command_notifier.dart' show feedbackServiceProvider;
 
 import '../../core/theme/app_colors.dart';
 import '../../l10n/l10n.dart';
@@ -69,6 +71,12 @@ abstract final class _NavColors {
 class _LiveNavigationScreenState extends ConsumerState<LiveNavigationScreen>
     with WidgetsBindingObserver {
   StreamSubscription<NavigationSnapshot>? _navigationSubscription;
+
+  /// Speaks the displayed direction when navigating without the belt.
+  late final SpokenDirectionAnnouncer _directionAnnouncer =
+      SpokenDirectionAnnouncer(
+    feedback: () => ref.read(feedbackServiceProvider),
+  );
 
   NavigationSnapshot _snapshot = const NavigationSnapshot(
     state: NavigationState.idle,
@@ -137,6 +145,8 @@ class _LiveNavigationScreenState extends ConsumerState<LiveNavigationScreen>
       _navigationRequested = true;
       _errorMessage = null;
     });
+    // A (re)started trip announces its first direction again.
+    _directionAnnouncer.reset();
     ref.read(navigationSafetyProvider.notifier).startMonitoring();
     _startNavigation();
   }
@@ -200,6 +210,26 @@ class _LiveNavigationScreenState extends ConsumerState<LiveNavigationScreen>
     unawaited(ref.read(safetyAlerterProvider).alert(message, urgent: urgent));
   }
 
+  /// Without the belt the phone is the source of guidance: the direction
+  /// shown on screen is also spoken, once per change (twice in a row). The
+  /// announcer only compares the direction with the last one spoken and
+  /// never waits for speech, so it adds nothing noticeable to an update.
+  void _speakDirectionWithoutBelt(NavigationSnapshot snapshot) {
+    final safety = ref.read(navigationSafetyProvider);
+    _directionAnnouncer.update(
+      enabled: safety.beltSkipped &&
+          !safety.isPaused &&
+          snapshot.state == NavigationState.navigating,
+      direction: snapshot.direction,
+      describe: _spokenDirectionText,
+    );
+  }
+
+  /// The displayed direction in words for speech and screen readers (the
+  /// display is upper-case, which some speech engines spell out).
+  String _spokenDirectionText(NavigationDirection? direction) =>
+      _directionText(direction).toLowerCase();
+
   Future<void> _startNavigation() async {
     if (_starting) {
       return;
@@ -235,6 +265,7 @@ class _LiveNavigationScreenState extends ConsumerState<LiveNavigationScreen>
         });
 
         _recordTripIfArrived(snapshot);
+        _speakDirectionWithoutBelt(snapshot);
       },
       onError: (Object error) {
         if (!mounted) {
