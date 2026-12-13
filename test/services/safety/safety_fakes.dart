@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:droobi/core/enums/belt_connection_state.dart';
+import 'package:droobi/services/accessibility/feedback_service.dart';
 import 'package:droobi/services/ble/belt_connection_service.dart';
 import 'package:droobi/services/safety/device_readiness_service.dart';
 import 'package:droobi/services/safety/safety_alerter.dart';
@@ -133,4 +134,36 @@ class RecordingSafetyAlerter implements SafetyAlerter {
   Future<void> alert(String message, {bool urgent = true}) async {
     alerts.add((message, urgent));
   }
+}
+
+/// Records spoken announcements. With [holdSpeech] each announcement stays
+/// "speaking" until [finishSpeech], like a slow speech engine.
+class RecordingFeedbackService implements FeedbackService {
+  final spoken = <(String, AnnouncementPriority)>[];
+  bool holdSpeech = false;
+  final _pending = <Completer<void>>[];
+
+  List<String> get messages => [for (final (message, _) in spoken) message];
+
+  @override
+  Future<void> announce(
+    String message, {
+    AnnouncementPriority priority = AnnouncementPriority.normal,
+  }) {
+    spoken.add((message, priority));
+    if (!holdSpeech) return Future.value();
+    final done = Completer<void>();
+    _pending.add(done);
+    return done.future;
+  }
+
+  void finishSpeech() {
+    for (final done in _pending) {
+      done.complete();
+    }
+    _pending.clear();
+  }
+
+  @override
+  Future<void> stop() async {}
 }
