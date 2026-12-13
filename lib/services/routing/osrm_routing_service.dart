@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../../models/lat_lon.dart';
@@ -44,6 +46,29 @@ class OsrmRoutingService implements RoutingService {
   /// route. Checking the step mode is the only reliable signal.
   final bool requireWalkingMode;
 
+  /// How long one route request may take before it counts as a timeout.
+  static const Duration requestTimeout = Duration(seconds: 15);
+
+  // User-facing request failure messages (translated in lib/l10n/l10n.dart).
+  static const String networkErrorMessage =
+      'Network error while calculating route. Please check your connection.';
+  static const String timeoutMessage =
+      'The routing server did not respond in time. Please try again.';
+  static const String secureConnectionMessage =
+      'Could not make a secure connection to the routing server. If you are '
+      'on Wi-Fi, check whether it needs a login page, then try again.';
+  static const String connectionLostMessage =
+      'The connection to the routing server was interrupted. Please try again.';
+  static const String unreachableMessage =
+      'Could not reach the routing service.';
+
+  /// Logs the original exception so field failures can be diagnosed with
+  /// `adb logcat`; the user only sees the short message.
+  void _logRequestFailure(String kind, Object error) {
+    debugPrint('[OSRM] Route request to $_baseUrl failed ($kind): '
+        '${error.runtimeType}: $error');
+  }
+
   @override
   Future<RouteResult> computeRoute({
     required LatLon origin,
@@ -70,16 +95,43 @@ class OsrmRoutingService implements RoutingService {
 
     late final http.Response response;
     try {
-      response = await _client.get(uri).timeout(const Duration(seconds: 15));
-    } on SocketException {
+      response = await _client.get(uri).timeout(requestTimeout);
+    } on SocketException catch (error) {
+      // No internet, DNS failure, connection refused. package:http reports
+      // these as a ClientException that also implements SocketException, so
+      // this clause must stay before the ClientException one.
+      _logRequestFailure('socket', error);
       throw const RoutingFailure(
         RoutingErrorType.networkError,
-        'Network error while calculating route. Please check your connection.',
+        networkErrorMessage,
       );
-    } on Exception {
+    } on TimeoutException catch (error) {
+      _logRequestFailure('timeout', error);
       throw const RoutingFailure(
         RoutingErrorType.networkError,
-        'Could not reach the routing service.',
+        timeoutMessage,
+      );
+    } on TlsException catch (error) {
+      // HandshakeException and certificate errors, e.g. a campus Wi-Fi login
+      // page intercepting HTTPS, a wrong device clock or a bad certificate.
+      _logRequestFailure('tls', error);
+      throw const RoutingFailure(
+        RoutingErrorType.networkError,
+        secureConnectionMessage,
+      );
+    } on http.ClientException catch (error) {
+      // The connection was closed before a full response arrived, e.g. a
+      // pooled keep-alive connection dropped by the network.
+      _logRequestFailure('connection closed', error);
+      throw const RoutingFailure(
+        RoutingErrorType.networkError,
+        connectionLostMessage,
+      );
+    } on Exception catch (error) {
+      _logRequestFailure('other', error);
+      throw const RoutingFailure(
+        RoutingErrorType.networkError,
+        unreachableMessage,
       );
     }
 

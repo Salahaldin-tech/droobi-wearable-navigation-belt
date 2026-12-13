@@ -108,6 +108,12 @@ abstract final class ServiceMessages {
     'Network error while calculating route. Please check your connection.':
         'حدث خطأ في الشبكة أثناء حساب المسار. يرجى التحقق من اتصالك.',
     'Could not reach the routing service.': 'تعذّر الوصول إلى خدمة التوجيه.',
+    'The routing server did not respond in time. Please try again.':
+        'لم يستجب خادم التوجيه في الوقت المحدد. يرجى المحاولة مرة أخرى.',
+    'Could not make a secure connection to the routing server. If you are on Wi-Fi, check whether it needs a login page, then try again.':
+        'تعذّر إنشاء اتصال آمن بخادم التوجيه. إذا كنت متصلًا بشبكة Wi-Fi، فتحقق مما إذا كانت تتطلب صفحة تسجيل دخول، ثم حاول مرة أخرى.',
+    'The connection to the routing server was interrupted. Please try again.':
+        'انقطع الاتصال بخادم التوجيه. يرجى المحاولة مرة أخرى.',
     'No walkable path was found within the snap radius of the start or destination (OSRM code: NoSegment).':
         'لم يُعثر على ممر مشاة قريب من نقطة البداية أو الوجهة (رمز OSRM: NoSegment).',
     'Received an unexpected response from the routing service.':
