@@ -1335,7 +1335,62 @@ class _LiveNavigationScreenState extends ConsumerState<LiveNavigationScreen>
           ),
           const SizedBox(height: 18),
           ..._errorTexts(_errorMessage ?? 'Navigation error'),
+          if (_canRetry) ...[
+            const SizedBox(height: 24),
+            _buildRetryButton(),
+          ],
         ],
+      ),
+    );
+  }
+
+  /// Retrying is offered only when starting the trip failed (no GPS fix,
+  /// no route, routing server unreachable). The service has then ended the
+  /// session; other error states recover on their own.
+  bool get _canRetry =>
+      !_starting && _snapshot.state == NavigationState.routeUnavailable;
+
+  /// Starts the same trip again on this screen.
+  void _retryNavigation() {
+    if (_starting) return;
+    setState(() {
+      _errorMessage = null;
+    });
+    _startNavigation();
+  }
+
+  Widget _buildRetryButton() {
+    return SizedBox(
+      width: double.infinity,
+      height: 56,
+      child: ElevatedButton(
+        onPressed: _retryNavigation,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: _NavColors.accent,
+          foregroundColor: AppColors.cream,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          textStyle: const TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.refresh_rounded, size: 24),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                context.tr('Try again', 'حاول مرة أخرى'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
