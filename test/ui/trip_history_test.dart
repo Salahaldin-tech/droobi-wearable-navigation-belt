@@ -586,10 +586,15 @@ void main() {
       await tester.pump();
       await _flush(tester);
 
+      // The seeded trips are at fixed times today, so before 2:32 PM the new
+      // trip is not the newest one: find it by name instead of by position.
       final trips = await _saved(tester);
       expect(trips, hasLength(3));
-      expect(trips.first.destinationName, 'Al-Amal Pharmacy');
-      expect(trips.first.latitude, pharmacy.latitude);
+      final pharmacyTrips =
+          trips.where((t) => t.destinationName == 'Al-Amal Pharmacy').toList();
+      expect(pharmacyTrips, hasLength(2));
+      expect(pharmacyTrips.map((t) => t.latitude),
+          everyElement(pharmacy.latitude));
     });
 
     testWidgets('going again and stopping saves nothing new', (tester) async {
